@@ -1,46 +1,99 @@
 # 舞萌手元复盘 · maimai-review
 
-把自己的舞萌 DX 手元交给 Codex，按原片时间找掉分点。你可以只问某一拍，也可以拿到整局的**图文 PDF** 和**离线逐帧回放**。
+把一局舞萌 DX（maimai）的手元交给 AI Agent，按原片时间找出掉分点，核对粉、绿、MISS。既能单看某一拍，也能生成整局的**圈注 PDF** 和**离线逐帧回放**。
 
-[下载最新版安装包](https://github.com/motings98/maimai-review/releases/latest/download/maimai-review.zip) · [查看版本记录](https://github.com/motings98/maimai-review/releases) · [查看 Skill 源码](skills/maimai-review/SKILL.md)
+[下载最新版安装包](https://github.com/motings98/maimai-review/releases/latest/download/maimai-review.zip) · [查看 Skill 源码](skills/maimai-review/SKILL.md) · [查看版本记录](https://github.com/motings98/maimai-review/releases)
+
+**需要什么环境？** 这套 [Agent Skill](https://agentskills.io/home) 用 Python 从视频取帧，再由模型看图判断。只要模型能看懂截图，就不必直接支持 MP4。完整复盘还需要 Agent 能读取原片、运行 Python、把生成的图片交给模型并保存结果。
 
 ## 第一次用
 
-**1. 安装**　把下面这段话复制给 Codex。
+在电脑上建个文件夹，放入手元视频，再用 Agent 打开这个文件夹。下文称它为「工作区」，用 `play.mp4` 代表你的文件名。用远程 Agent 时，把视频放到远端可访问的工作区。
+
+**让 Agent 安装**　如果它能访问 GitHub 和管理文件，直接把下面这段发给它。
 
 ```text
-请检查并安装这个舞萌手元复盘 Skill，安装前保留已有的同名版本。
+请检查这个仓库里的舞萌手元复盘 Skill，并按你当前客户端的规则安装到本工作区。
 https://github.com/motings98/maimai-review/tree/main/skills/maimai-review
+请保留完整的 maimai-review 目录，有同名旧版时先别覆盖。
+按 references/workflow.md 检查 Python 环境和依赖，告诉我怎么确认技能已经加载。
 ```
 
-也可以下载上面的 `maimai-review.zip`，把文件交给 Codex，告诉它「检查压缩包，把里面的 maimai-review 安装到我的个人技能目录」。两种方式任选一种。
+**手动安装**　下载并解压 [maimai-review.zip](https://github.com/motings98/maimai-review/releases/latest/download/maimai-review.zip)，把整个 `maimai-review` 文件夹放到下表对应位置。目录从当前工作区根目录算起，缺少的父目录可以新建。安装后开一个新会话。
 
-**2. 上传手元**　安装后新开对话，附上视频，发送下面这句。
+## 各客户端怎么安装和调用
+
+选自己使用的客户端。手动安装后，打开对应目录应直接看到 `SKILL.md`、`scripts/`、`assets/` 和 `references/`。点击客户端名称可查看官方说明。
+
+| 客户端 | 工作区内的安装目录 | 如何开始复盘 |
+| --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/maimai-review/` | 输入 `/maimai-review 复盘 play.mp4` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `.gemini/skills/maimai-review/` | 用 `/skills reload` 刷新，`/skills list` 确认。发送「请用 maimai-review 复盘 play.mp4」，按提示确认启用 |
+| [Cursor](https://cursor.com/docs/context/skills) | `.cursor/skills/maimai-review/` | 在 Agent 对话中输入 `/`，选中 `maimai-review`，再写「复盘 play.mp4」 |
+| [VS Code · GitHub Copilot](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) | `.github/skills/maimai-review/` | 在 Copilot 的 [Agent 对话](https://code.visualstudio.com/docs/agent-customization/agent-skills)中输入 `/`，选择 `maimai-review`，补上「复盘 play.mp4」 |
+| [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/maimai-review/` | 发送「请用 skill 工具加载 maimai-review，复盘 play.mp4」 |
+| [OpenClaw](https://docs.openclaw.ai/tools/skills) | `skills/maimai-review/` | 在目标 Agent 的工作区安装，发送 [`/skill maimai-review 复盘 play.mp4`](https://docs.openclaw.ai/tools/slash-commands) |
+| [Codex](https://developers.openai.com/codex/skills/) | `.agents/skills/maimai-review/` | 输入 `$maimai-review 复盘 play.mp4`，也可从 `/skills` 选择 |
+
+<details>
+<summary>习惯用终端？Claude Code 和 Gemini CLI 可以直接从 GitHub 安装</summary>
+
+在放视频的工作区根目录运行对应的一条命令即可。已有同名技能时，先检查是否需要保留旧版。
+
+Claude Code 可用 [Vercel 的 skills 命令行工具](https://github.com/vercel-labs/skills)，需要 Node.js 和 Git。
+
+```sh
+npx skills add motings98/maimai-review --skill maimai-review -a claude-code --copy
+```
+
+Gemini CLI 可用自带的安装命令。
+
+```sh
+gemini skills install https://github.com/motings98/maimai-review.git --path skills/maimai-review --scope workspace
+```
+
+</details>
+
+<details>
+<summary>用的是 Claude 网页版或桌面版？</summary>
+
+按 [Claude 的上传说明](https://support.claude.com/en/articles/12512180-use-skills-in-claude)开启代码执行与文件创建，在 `Plugins → Add → Upload plugin` 上传未解压的 `maimai-review.zip`，确认技能已启用。旧界面可从 `Customize → Skills → + → Create skill → Upload a skill` 进入。
+
+普通聊天的[附件格式列表](https://support.claude.com/en/articles/8241126-upload-files-to-claude)未列出 MP4。生成回放需要让 Agent 读取原始视频，可以用本机的 Claude Code。若只想确认一个动作，可以上传连续关键帧，问「请用 maimai-review 看这几张图，漏的是单点还是长条？」
+
+</details>
+
+**其他 Agent**　如果客户端支持 [Agent Skills](https://agentskills.io/specification)，按客户端说明放入完整目录，再用自然语言要求加载 `maimai-review`。如果没有 Skill 菜单，也可以把解压后的文件夹放在视频旁边，发送「请先读 `maimai-review/SKILL.md`，按其中的工作流复盘 `play.mp4`」。
+
+## 可以直接复制的复盘请求
+
+**看整局**　可以把上表简短的「复盘 play.mp4」换成下面这段，保留各自的技能调用方式。
 
 ```text
-$maimai-review 帮我复盘这局手元，按时间列出掉分点，对照结算核对粉、绿、MISS。
-给我带圈注的 PDF 和能逐帧回看的 HTML。看不清的地方标为待核实，最后告诉我下一把先练哪三处。
+帮我复盘 play.mp4。按原片时间列出掉分点，对照结算核对粉、绿、MISS。
+每处给出动作和判定的关键帧，说明下一把怎么改。看不清的标为待核实。
+生成带圈注的 PDF 和能逐帧回看的 HTML，最后告诉我最值得先练的地方。
 ```
 
-只想确认一个动作，可以把时间换成你自己的。
+**只看一拍**　把时间换成想查的片段。
 
 ```text
-$maimai-review 帮我看 01:25 到 01:30，漏的是前面的单点还是后面的长条？给我看关键帧。
+帮我看 play.mp4 的 01:25 到 01:30。漏的是前面的单点，还是后面的长条？
+请对照音符到线、MISS 出现和长条亮起的几帧，解释你判断的依据。
 ```
 
-**3. 回看**　先翻 PDF 看最值得练的几处，再用浏览器打开 HTML，对照手上的动作。
-
-| 文件 | 怎么看 |
+| 生成的文件 | 怎么看 |
 | --- | --- |
 | `report.pdf` | 首页看结算核对和练习建议，后面按时间对照两张关键帧、判定和改法。 |
-| `replay.html` | 按时间或掉分量排序，也能只看 MISS。点 A 看动作，点 B 看判定，用方向键逐帧检查，最低可用 ⅛ 倍速循环播放。 |
+| `replay.html` | 在浏览器里按时间或掉分量排序，也能只看 MISS。点 A 看动作，点 B 看判定。方向键可以逐帧检查，最低支持 ⅛ 倍速循环播放。 |
 
-## 怎样拍更容易看清
+## 第一次运行遇到问题
 
-尽量拍全一圈按键、双手、判定线和计数区域，打完后让结算画面停留几秒。只拍到一小段也可以复盘该段。缺少结算时无法核对整局数量，遮挡或连续判定也可能让具体键位难以确认。
+- **找不到技能**　检查是否多套了一层 `maimai-review/`，以及 Agent 打开的工作区是否正确。重新加载技能或新建会话后再试。
+- **Gemini CLI 装好了却找不到 maimai-review**　用 `/permissions` 查看[工作区信任设置](https://geminicli.com/docs/cli/trusted-folders/)。仅在确认目录内容可信时信任当前文件夹，再运行 `/skills reload` 和 `/skills list`。
+- **能读视频却看不了画面**　请 Agent 先截一张图并描述图中的按键和双手。只能执行脚本、无法查看截图时，不能可靠判断掉分。
+- **缺少依赖或没有 PDF**　让 Agent 按[本地工作流](skills/maimai-review/references/workflow.md)准备 Python 3.11 或 3.12 和[依赖](skills/maimai-review/scripts/requirements.txt)。导出 PDF 还需要 Chrome、Edge 或 Chromium 和中文字体。缺少浏览器时可用 `--no-pdf` 生成可打印的 `report.html` 和离线回放。
 
-## 运行条件与隐私
+拍摄时尽量拍到整圈按键、双手、判定线和计数，打完后多留几秒结算画面。缺少结算时只能核对拍到的部分。分享前检查 PDF 截图和 HTML 内嵌的无声片段中是否有玩家名、头像或旁人。手元无需提交到 GitHub。
 
-- 需要能看图、读取本地视频并运行脚本的 Codex 环境。模型负责看画面和解释判定，脚本负责取帧、统计和生成文件。建议对照关键帧复核。
-- 首次使用可请 Codex 按[本地工作流](skills/maimai-review/references/workflow.md)准备 Python 3.11 或 3.12 和[依赖](skills/maimai-review/scripts/requirements.txt)。导出 PDF 还需要 Chrome、Edge 或 Chromium 及中文字体。缺少浏览器时可以先生成可打印的网页。
-- 生成的回放自带无声视频片段，可以离线打开。分享 PDF 和 HTML 前，记得检查玩家名、头像和旁人是否入镜。无需把手元提交到 GitHub。
+**验证范围**　在 Codex 环境验证过取帧、报告生成和离线回放。在独立工作区试过 Claude Code 的安装命令和 Gemini CLI 的安装、技能识别。其余用法按各客户端文档整理，尚未在每个平台做整局复盘。
