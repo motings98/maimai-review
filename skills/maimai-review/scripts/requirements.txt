@@ -1,0 +1,4 @@
+av>=14,<20
+numpy>=1.24
+Pillow>=10.1
+playwright>=1.44,<2

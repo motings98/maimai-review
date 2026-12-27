@@ -1,0 +1,22 @@
+{
+  "song": "示例曲目",
+  "difficulty": "MASTER",
+  "achievement": "",
+  "summary": "示例仅演示一个局部片段。没有结算画面，不能确认整局数量和掉分值。",
+  "totals": {"great": null, "good": null, "miss": null},
+  "practice": ["连点最后一下打实以后再移到下一个键位。"],
+  "events": [
+    {
+      "a": 4.1, "b": 4.3,
+      "mark_a": [0.68, 0.78, 0.065],
+      "mark_b": [0.61, 0.69, 0.07],
+      "title": "右下连点末尾",
+      "judge": "MISS，键位待核实",
+      "why": "画面出现一次 MISS，手腕挡住了落点，疑似右下 4 号少拍一次。",
+      "how": "先逐帧复查连点最后一颗，确认触键再换位。",
+      "confidence": "推断",
+      "great": null, "good": null, "miss": 1,
+      "loss": null
+    }
+  ]
+}

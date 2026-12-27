@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>舞萌手元复盘</title>
+<style>
+@page {size:A4;margin:0}
+* {box-sizing:border-box}
+:root {--ink:#12253b;--muted:#526577;--accent:#08746a;--rule:#d4dee2;--warn:#ac3650}
+body {margin:0;color:var(--ink);font:10.5pt/1.54 "Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3,p,figure {margin:0}
+.sheet {width:210mm;height:296.5mm;padding:9mm 11mm 7mm;display:grid;grid-template-rows:auto minmax(0,1fr) auto;break-after:page;background:white}
+.sheet:last-child {break-after:auto}
+header,footer,.line,.meta,.stats,.key {display:flex;align-items:center;justify-content:space-between;gap:3mm}
+header,footer,.key,figcaption {font-size:8.7pt;font-weight:550;color:var(--muted)}
+header {padding-bottom:3mm;border-bottom:1.5pt solid var(--ink);margin-bottom:4mm}
+header b {color:var(--accent);font-size:9.5pt;letter-spacing:1pt;white-space:nowrap}
+header span,footer span,.description {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer {padding-top:2.8mm;margin-top:3mm;border-top:.7pt solid var(--rule);font-size:8.2pt}
+footer b {white-space:nowrap;color:var(--ink)}
+.content {min-height:0;display:flex;flex-direction:column}
+.content>* {flex:none}
+.hero {display:flex;align-items:center;gap:7mm;padding:1mm 0 5mm;border-bottom:1px solid var(--rule)}
+.identity {flex:1;min-width:0}
+h1 {font-size:37pt;line-height:1.15;letter-spacing:-.7pt}
+.level {margin-top:2mm;color:var(--accent);font-weight:700}
+.score {font-size:29pt;line-height:1.19;margin:4mm 0 1mm;letter-spacing:-.6pt;font-weight:720}
+.stats {justify-content:flex-start;flex-wrap:wrap;gap:1mm 4mm;font-size:8.5pt;color:var(--muted);margin-top:3mm}
+.stats b {color:var(--ink);font-size:14pt;margin-right:1mm}
+.result {width:59mm;text-align:center}
+img {display:block;width:100%;object-fit:contain;border-radius:2mm;background:#eef3f4}
+.result img {height:64mm}
+figcaption {margin-top:1mm;text-align:center}
+h2 {font-size:15pt;margin-bottom:2mm;line-height:1.39}
+.block {margin-top:4mm}
+.copy {white-space:pre-line}
+.note {background:#edf6f5;padding:3mm 4mm;border-radius:1.5mm;display:grid;grid-template-columns:auto 1fr;gap:3mm;font-size:9.6pt;margin-top:4mm}
+.note b,.exercise b {color:var(--accent)}
+.exercise {display:grid;grid-template-columns:7mm 1fr;gap:1.7mm;padding:1.6mm 0}
+.exercise+.exercise {border-top:1px solid #e7edef}
+.ranking {width:100%;border-collapse:collapse;font-size:9.8pt}
+.ranking th,.ranking td {text-align:left;padding:1.35mm 0;border-bottom:1px solid var(--rule)}
+.ranking th {color:var(--muted);font-weight:550;font-size:8.5pt}
+.ranking td:first-child {width:12mm;color:var(--accent);font-weight:700}
+.ranking td:nth-child(2) {width:27mm}
+.ranking td:nth-child(4) {width:25mm}
+.ranking td:last-child,.ranking th:last-child {text-align:right;width:39mm}
+.bar {display:inline-block;background:var(--accent);height:1.7mm;vertical-align:middle;margin-right:2.5mm;border-radius:.5mm}
+.loss {color:var(--warn);font-weight:690;white-space:nowrap}
+.line {border-bottom:1px solid var(--rule);padding:1mm 0 3mm}
+.line h2 {margin:0}
+.line span {font-size:9pt;color:var(--muted)}
+.event {display:grid;grid-template-columns:52% minmax(0,1fr);gap:5mm;padding:4.7mm 0;border-bottom:1px solid var(--rule);align-items:start}
+.event:last-child {border:0}
+.pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm}
+.pair img {height:59mm}
+.pair figcaption {font-size:8.25pt}
+.meta {gap:1mm;font-size:9pt;flex-wrap:wrap}
+.meta .loss {margin-left:auto;font-size:10.4pt}
+.key {justify-content:flex-start;gap:2mm}
+.id {color:white;background:var(--ink);padding:.5mm 1.6mm;border-radius:1mm}
+h3 {font-size:13pt;line-height:1.36;margin:2.25mm 0 .7mm}
+.judge {font-size:9.7pt;font-weight:650;color:var(--warn)}
+.why,.how {margin-top:2.15mm;font-size:10.3pt;line-height:1.5}
+.how {padding-left:2.6mm;border-left:.8mm solid #68b9ae;color:#076559;font-weight:550}
+.double .event {grid-template-columns:56% minmax(0,1fr);padding:7mm 0}
+.double .pair img {height:80mm}
+.single .event {display:block;padding:5mm 0}
+.single .pair {gap:5mm;margin-bottom:5mm}
+.single .pair img {height:125mm}
+.single .why,.single .how {font-size:11.5pt}
+@media screen {body {background:#dae3e6}.sheet {margin:6mm auto;box-shadow:0 2px 15px #1930441a}}
+</style>
+<body>
+<script>
+'use strict';
+(()=>{
+const R=__REVIEW_JSON__;
+const events=Array.isArray(R.events)?R.events:[];
+const name=R.song||'曲名待确认', level=R.difficulty||'';
+const pad=x=>String(x).padStart(2,'0');
+const time=t=>{
+  if(!Number.isFinite(t)||t<0)return '时间待核实';
+  const n=Math.round(t*1000);
+  return pad(Math.floor(n/60000))+':'+pad(Math.floor(n/1000)%60)+'.'+String(n%1000).padStart(3,'0');
+};
+const validLoss=e=>Number.isFinite(e.loss)&&e.loss>=0;
+const loss=e=>validLoss(e)?(e.loss?'−':'')+e.loss.toFixed(4):'待核实';
+function add(parent,tag,value,cls){
+  const el=document.createElement(tag);
+  if(cls)el.className=cls;
+  if(value!=null)el.textContent=value;
+  parent.append(el);
+  return el;
+}
+function shot(parent,src,label){
+  if(!src)return;
+  const box=add(parent,'figure');
+  const img=add(box,'img');img.alt=label;img.src=src;
+  add(box,'figcaption',label);
+}
+document.title=name+' · 舞萌手元复盘';
+const pages=[];
+function page(label){
+  const sheet=add(document.body,'section',null,'sheet');
+  const head=add(sheet,'header');
+  add(head,'b','舞萌 DX　/　手元复盘');
+  add(head,'span',label);
+  const content=add(sheet,'main',null,'content');
+  const foot=add(sheet,'footer');
+  add(foot,'span',[name,level].filter(Boolean).join('　/　'));
+  pages.push({content,num:add(foot,'b','00 / 00')});
+  return content;
+}
+const over=el=>el.scrollHeight>el.clientHeight+1;
+let front=page('本局概览');
+const hero=add(front,'section',null,'hero'),id=add(hero,'div',null,'identity');
+const song=add(id,'h1',name);
+if(name.length>13)song.style.fontSize=name.length>30?'21pt':'27pt';
+if(level)add(id,'div',level,'level');
+if(R.achievement)add(id,'p',R.achievement,'score');
+const stats=add(id,'div',null,'stats');
+add(stats,'span','复盘片段');
+function metric(n,desc){const item=add(stats,'span');add(item,'b',n);add(item,'span',desc)}
+metric(events.length,'组');
+for(const [k,title] of [['great','GREAT'],['good','GOOD'],['miss','MISS']]){
+  if(events.length&&events.every(e=>Number.isInteger(e[k])&&e[k]>=0))
+    metric(events.reduce((n,e)=>n+e[k],0),title);
+}
+if(R.result)shot(add(hero,'div',null,'result'),R.result,'原片结算');
+function block(title){
+  const box=document.createElement('section');box.className='block';
+  if(title)add(box,'h2',title);
+  return box;
+}
+function place(box){
+  front.append(box);
+  if(over(front)){box.remove();front=page('本局概览　/　续');front.append(box)}
+}
+if(R.summary||!events.length){
+  const box=block('本局观察');
+  add(box,'p',R.summary||'暂时没有能从画面定位的掉分片段。','copy');place(box);
+}
+if(R.check){
+  const box=document.createElement('aside');box.className='note';
+  add(box,'b','结算核对');add(box,'p',R.check,'copy');place(box);
+}
+const ranked=events.map((e,i)=>({e,i})).filter(({e})=>validLoss(e)&&e.loss>0)
+                .sort((a,b)=>b.e.loss-a.e.loss).slice(0,3);
+if(ranked.length){
+  const box=block('优先回看');
+  const table=add(box,'table',null,'ranking'),th=add(add(table,'thead'),'tr');
+  for(const s of ['编号','原片时间','动作','依据','掉分（百分点）'])add(th,'th',s);
+  const tbody=add(table,'tbody');
+  for(const {e,i} of ranked){
+    const tr=add(tbody,'tr');
+    for(const s of [pad(i+1),time(e.times[e.a]),e.title,e.confidence||'待核实'])add(tr,'td',s);
+    const val=add(tr,'td');
+    add(val,'span',null,'bar').style.width=(15*e.loss/ranked[0].e.loss)+'mm';
+    add(val,'span',loss(e),'loss');
+  }
+  place(box);
+}
+let practice;
+for(const [i,s] of (R.practice||[]).filter(Boolean).entries()){
+  if(!practice){practice=block('下一把怎么练');front.append(practice)}
+  const row=add(practice,'div',null,'exercise');add(row,'b',pad(i+1));add(row,'p',s,'copy');
+  if(over(front)){
+    row.remove();if(practice.children.length===1)practice.remove();
+    front=page('练习建议');practice=block('下一把怎么练');practice.append(row);front.append(practice);
+  }
+}
+function detail(content,i){
+  const e=events[i],row=add(content,'article',null,'event');
+  const images=add(row,'div',null,'pair');
+  shot(images,e.images[0],'A　'+time(e.times[e.a]));
+  shot(images,e.images[1],'B　'+time(e.times[e.b]));
+  const body=add(row,'div'),meta=add(body,'div',null,'meta'),key=add(meta,'div',null,'key');
+  add(key,'b',pad(i+1),'id');add(key,'span',e.confidence||'待核实');
+  if(validLoss(e))add(meta,'span',loss(e),'loss');
+  add(body,'h3',e.title||'待核实片段');
+  if(e.judge)add(body,'p',e.judge,'judge');
+  if(e.why)add(body,'p',e.why,'copy why');
+  if(e.how)add(body,'p',e.how,'copy how');
+  return row;
+}
+for(let i=0;i<events.length;){
+  const content=page('按原片时间排列');
+  const line=add(content,'div',null,'line'),heading=add(line,'h2','掉分片段');
+  add(line,'span','A、B 为原片时间　/　掉分单位为百分点');
+  const limit=events.length-i===4?2:3;
+  let n=0;
+  while(n<limit&&i+n<events.length){
+    const row=detail(content,i+n);
+    if(n>0&&over(content)){row.remove();break}
+    n++;
+  }
+  heading.textContent='掉分片段　'+pad(i+1)+(n>1?' – '+pad(i+n):'');
+  if(n<3){
+    const option=n===1?'single':'double';content.classList.add(option);
+    if(over(content))content.classList.remove(option);
+  }
+  i+=n;
+}
+pages.forEach(({num},i)=>num.textContent=pad(i+1)+' / '+pad(pages.length));
+document.documentElement.dataset.overflow=pages.filter(p=>over(p.content)).length;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.maimai-env/
+.venv/
+*.mov
+*.mp4
+*.mkv
+*.webm
+*.pdf
+*.zip
+replay-out/
+review-out/
+output/
