@@ -8,6 +8,7 @@ from pathlib import Path
 from frames import clock, cropped_size
 from mechanics import mechanics_warnings
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+from tail import tail_cues, tail_points
 
 
 def dual(data):
@@ -168,6 +169,8 @@ def audit(data, rows, indices=None):
 
     for i, r in indexed:
         problems = mechanics_warnings(r)
+        if r.get("tail_check") and dual(data) and data.get("hand_offset") is None:
+            problems.append("手元与谱面延迟未校准，收尾动作先后待核实")
         if problems:
             r["confidence"] = "待核实"
             notes.append(f"第 {i} 组" + "。".join(problems) + "。")
@@ -201,24 +204,25 @@ def audit(data, rows, indices=None):
                 )
         if not (r.get("loss_source") or "").strip():
             r["loss"] = None
-        if r.get("cause") and r["confidence"] == "画面可见":
+        if (r.get("cause") or r.get("tail_check")) and r["confidence"] == "画面可见":
             r["confidence"] = "推断"
     return notes
 
 
 def proofs(m, d, rows, folder):
-    """One small contact sheet per group. The montage is a review aid, not a classifier."""
+    """Four context frames plus a separate chronological strip for tail evidence."""
     font = ImageFont.load_default(size=17)
     for j, r in enumerate(rows, 1):
         a, b = r["a"], r["b"]
         shift = d.get("hand_offset") or 0
-        cues = r.get("checkpoints", [])
+        cues = r.get("checkpoints", []) + tail_cues(r)
         pre = min((t for t, _ in cues if t < a), default=a - 0.28)
         post = max((t for t, _ in cues if t > b), default=b + 0.18)
         start = max(0, -shift, pre - 0.05)
         end = min(m.duration, m.duration - shift, post + 0.07)
-        targets = (max(start, pre), a, b, min(end, post))
-        picks = [None] * 4
+        points = tail_points(r)
+        targets = [max(start, pre), a, b, min(end, post)] + [t for t, _ in points]
+        picks = [None] * len(targets)
         for t, g, h, ht, side in views(m, d, start, end, 540):
             for k, ts in enumerate(targets):
                 if picks[k] is None or abs(t - ts) < abs(picks[k][0] - ts):
@@ -227,14 +231,26 @@ def proofs(m, d, rows, folder):
             raise ValueError(f"第 {j} 组 A/B 指向同帧")
         w = 720 if dual(d) else 450
         sheet = Image.new("RGB", (w * 2, 806), "#10263b")
-        dr = ImageDraw.Draw(sheet)
+        strip = Image.new("RGB", (w, 403 * len(points)), "#10263b") if points else None
         for k, (t, g, h, ht, side) in enumerate(picks):
-            key = ("pre", "a", "b", "post")[k]
-            tile = joined(g, h, side, r.get("mark_" + key), r.get("hand_mark_" + key))
+            if k < 4:
+                canvas = sheet
+                key = ("pre", "a", "b", "post")[k]
+                x, y = (k % 2) * w, (k // 2) * 403
+            else:
+                canvas = strip
+                key = points[k - 4][1].removesuffix("_at")
+                x, y = 0, (k - 4) * 403
+            tile = (
+                joined(g, h, side, r.get("mark_" + key), r.get("hand_mark_" + key))
+                if k < 4
+                else joined(g, h, side)
+            )
             tile = ImageOps.contain(tile, (w - 4, 360), Image.Resampling.LANCZOS)
-            x = (k % 2) * w
-            y = (k // 2) * 403
-            sheet.paste(tile, (x + (w - tile.width) // 2, y + (360 - tile.height) // 2))
+            dr = ImageDraw.Draw(canvas)
+            canvas.paste(
+                tile, (x + (w - tile.width) // 2, y + (360 - tile.height) // 2)
+            )
             tag = (
                 f"{key.upper()}  "
                 + (f"HAND {clock(ht)}    GAME " if ht is not None else "")
@@ -242,3 +258,14 @@ def proofs(m, d, rows, folder):
             )
             dr.text((x + 9, y + 368), tag, font=font, fill="#89f5df")
         sheet.save(Path(folder) / f"{j:03}.jpg", quality=95, subsampling=0)
+        if strip is not None:
+            observed = {
+                key: pick[0] for (_, key), pick in zip(points, picks[4:], strict=True)
+            }
+            if (
+                "motion_at" in observed
+                and list(observed.values()).count(observed["motion_at"]) > 1
+            ):
+                r["confidence"] = "待核实"
+                print(f"复核提示 第 {j} 组收尾动作与对照时刻落在同一原帧，先后不明。")
+            strip.save(Path(folder) / f"{j:03}-tail.jpg", quality=95, subsampling=0)

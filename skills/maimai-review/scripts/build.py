@@ -17,6 +17,7 @@ from frames import Movie, clock, cropped_size
 from mechanics import check_mechanics, resolve_cues
 from routes import paths, route_note
 from scoring import enrich
+from tail import tail_note
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 KEYS = ("great", "good", "miss")
@@ -338,6 +339,20 @@ def compile_review(d, m, rows, limit):
             print(
                 f"第 {j} 组为可变帧率，回放速度近似，时间取原片 PTS。", file=sys.stderr
             )
+        tc = r.get("tail_check") or {}
+        motion = tc.get("motion_at")
+        if motion is not None and any(
+            t is not None
+            and t != motion
+            and nearest(times, t) == nearest(times, motion)
+            for t in (tc.get("track_at"), tc.get("tap_at"))
+        ):
+            r["confidence"] = "待核实"
+            warning = f"第 {j} 组收尾动作与对照时刻落在同一原帧，先后不明。"
+            problems.append(warning)
+            if j in ids:
+                basic_audit.append(warning)
+            print("复核提示", warning, file=sys.stderr)
         row = {
             k: r.get(k)
             for k in (
@@ -361,6 +376,7 @@ def compile_review(d, m, rows, limit):
             id=j,
             optional_p=optional_p(r),
             route=route_note(r),
+            tail_note=tail_note(r),
             lanes=paths(r["slide"]) if r.get("slide") else [],
             check_zone=r.get("check_zone"),
             checkpoints=resolve_cues(r, times, m.fps),

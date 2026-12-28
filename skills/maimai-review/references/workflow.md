@@ -59,6 +59,7 @@ python "S/scripts/frames.py" input.mp4 detail --crop 140 390 800 1050 --start 62
 | check_zone | 对照某一触区，例如 A4、B4、C1、D3、E2。搭配 slide 使用。网页的橙色边框只表示对照区。 |
 | player_note | 玩家明确补充的观察。模型的推测只写在 cause。 |
 | checkpoints | 最多 6 个 [原片秒数, 标签]，按时间递增，落在当前片段回放窗口内。用实际帧时间，标签不超过 24 字。网页可逐个跳转。 |
+| tail_check | 星星收尾和邻键 TAP 有关联时填写。网页按下面记录追加检查点，PDF 和网页并列显示两个判定。 |
 
 以下虚构事件把上一条轨道与受影响的星头分开记录。时间、键位请按原片替换。
 
@@ -79,6 +80,46 @@ python "S/scripts/frames.py" input.mp4 detail --crop 140 390 800 1050 --start 62
 }
 ```
 
+### 星星收尾复核
+
+每次看到邻键早判或星星末段残留，按[收尾复查方法](mechanics.md#星星划过头还是为了防蹭没划到尾)向前和向后核对。确认属于途中蹭键、同位撞尾、跳区或正常补完时按常规记录。需要检验**收尾过冲**或**防蹭留尾**时，把下列字段并入事件。示例只说明写法，秒数和判定均为虚构。
+
+**弧线划到 A4 后又扫入 A5，下一颗早绿。** 这一绿归 5 号 TAP。原始 A/B 仍围绕这颗 TAP，SLIDE 尾判用来验证前一条已完成。
+
+```json
+{
+  "slide": "1>4", "check_zone": "A5", "note_type": "TAP",
+  "pattern": "外圈弧到 4 号，5 号单点仍在向判定线移动。",
+  "hands": "划弧的手经过 A4 后，手缘继续扫入 A5。",
+  "tail_check": {
+    "case": "收尾过冲", "track_state": "消尽",
+    "slide_result": "CP", "tap_result": "FAST GOOD",
+    "track_at": 12.30, "motion_at": 12.35, "tap_at": 12.38
+  }
+}
+```
+
+**为避 A6 内收，没拐回 A5。** 这一绿归 SLIDE 本体。核实末段直到超时仍未收完，另用手动检查点标记最终尾判。没有玩家说明时只推测防蹭意图。
+
+```json
+{
+  "slide": "8-5", "check_zone": "A6", "note_type": "SLIDE",
+  "pattern": "直线经 B6 到 A5，6 号另有一颗 TAP。",
+  "hands": "手到 B6 附近向内收，在 A5 前离开。",
+  "tail_check": {
+    "case": "防蹭留尾", "track_state": "末段未消",
+    "slide_result": "LATE GOOD", "tap_result": "PERFECT",
+    "motion_at": 24.20, "track_at": 24.40, "tap_at": 24.60
+  },
+  "checkpoints": [[24.72, "确认尾判"]]
+}
+```
+
+- `case` 可填「收尾过冲」「防蹭留尾」「待核实」。`track_state` 记录独立观察，填「消尽」「末段未消」「后来补完」「前段停滞」或「待核实」。对照区 `check_zone` 填风险 TAP 的内屏 A 区，终点由 `slide` 推导。遇到干扰来自其他滑轨、没有对应 TAP 时，改用 `pattern`、`hands`、`checkpoints` 分别标出两轨。
+- `slide_result` 只填轨道尾判，`tap_result` 只填邻键判定。用明确的单一档位，如 CP、PERFECT、FAST GOOD、LATE GREAT、MISS。只见绿但早晚不明可填 GOOD。详细观察写在 `why`，不要把假设填成判定。两个结果只作对照，脚本不会据此增加掉分。两边都掉判时分别按实际音符计数，绝赞仍按 BREAK 处理。
+- `track_at` 是末段消尽或收手后仍残留的证据帧，不能用延迟显示的尾判字替代。`motion_at` 是扫入邻区或开始避让、收手的帧。`tap_at` 是邻键新判定首帧。全部用回放窗口内的原片游戏时间，分屏需从手元时刻减去 `hand_offset`。不确定的值用 null 或省略，勿为补齐标签编造时间。
+- 标签按实际时间排列，与手动检查点同帧时合并。关键先后无法区分、证据不足或信息互相矛盾时，保留可见判定，原因写待核实。脚本只校验部分矛盾，不能替代看图。若复查排除原假设，修订整条记录及关联练习。
+
 ## 3　计分与证据自查
 
 完整的 breakdown 含 TAP、HOLD、SLIDE、TOUCH、BREAK 五行，每行依次填 [CRITICAL PERFECT, PERFECT, GREAT, GOOD, MISS]。不要把 SLIDE 的星头漏判直接记成轨道漏判，不要把 BREAK 普通 P 记成普通 TAP。无法确认类型时省略 note_type。初次核对可先填空 events。
@@ -91,6 +132,8 @@ python "S/scripts/build.py" input.mp4 reviewed.json proof --proof-only
 计分按常规舞萌 DX。TAP、TOUCH、HOLD、SLIDE、BREAK 基础权重为 1、1、2、3、5，绝赞有独立奖励。使用完整精度核对四位截断值。多种绝赞档位都能解释结算时，不向某一颗分配确定分值。展示值逐颗四舍五入，整局勿将已舍入值相加。特殊规则、旧计分模式或结算读不全时省略 breakdown。脚本报矛盾先复读结算和有争议的事件，勿通过改计数强行对齐。规则参考 [SEGA 关于绝赞奖励的说明](https://maimai.sega.jp/news/2019-08-07/) 和 [分值表](https://gamerch.com/maimai/533719)。
 
 `--proof-only` 可先只填事件 a、b 和裁框。每组输出一张四格图，顺序为 PRE（A 前）、A、B、POST（B 后）。双屏时每格左手元右谱面。存在 A 前、B 后的检查点时，PRE 和 POST 分别取最早和最晚的检查点。逐组确认首次出字、前后读数和实际落点，还不清楚就回看连续原帧。密集段相隔一帧也可能是两个不同判定，勿凭同色残影决定次数。
+
+有收尾时刻时，同目录另有 `001-tail.jpg` 等按时间排列的证据图。依次对照 TRACK（轨道末段）、MOTION（收尾动作）、TAP（邻键判定）的实际顺序，尤其注意 A、B 之间的变化。遇到同帧、遮挡或轨道稍后消失，回原片用 `--hz 0` 逐帧核实。
 
 ### 绝赞小 P 的展示范围
 
