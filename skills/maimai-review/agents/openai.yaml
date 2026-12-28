@@ -1,4 +1,4 @@
 interface:
   display_name: "舞萌手元复盘"
   short_description: "从舞萌手元定位掉分，核对判定并生成图文报告和逐帧回放"
-  default_prompt: "用 $maimai-review 复盘这段手元，按原片时间查掉分，先看谱面到线顺序，再按触区机制复核蹭键、跳区、收尾过冲和防蹭留尾，核对结算与绝赞，生成图文 PDF 和逐帧 HTML。"
+  default_prompt: "用 $maimai-review 复盘这段手元，按原片时间查掉分，先看谱面到线顺序，逐颗看外键与同号 A 区有无双向误触和时差，再查跳区、收尾过冲和防蹭留尾，核对结算与绝赞，生成图文 PDF 和逐帧 HTML。"

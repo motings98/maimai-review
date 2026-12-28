@@ -5,6 +5,13 @@ import re
 from bisect import bisect_left
 from pathlib import Path
 
+from contacts import (
+    inferred,
+    input_collision,
+    input_cues,
+    input_points,
+    unsupported_input_claim,
+)
 from frames import clock, cropped_size
 from mechanics import mechanics_warnings
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -171,6 +178,8 @@ def audit(data, rows, indices=None):
         problems = mechanics_warnings(r)
         if r.get("tail_check") and dual(data) and data.get("hand_offset") is None:
             problems.append("手元与谱面延迟未校准，收尾动作先后待核实")
+        if inferred(r) and dual(data) and data.get("hand_offset") is None:
+            problems.append("两路延迟未校准，内外动作与判定的对应关系待核实")
         if problems:
             r["confidence"] = "待核实"
             notes.append(f"第 {i} 组" + "。".join(problems) + "。")
@@ -187,40 +196,67 @@ def audit(data, rows, indices=None):
     def sentences(text):
         return re.split(r"(?<=[。！？；\n])", text or "")
 
-    fields = ("why", "hands", "cause", "how")
+    def observations(r):
+        yield r, ("title", "why", "hands", "cause", "how")
+        if r.get("input_check"):
+            yield r["input_check"], ("inner", "outer", "comparison")
+
     flag(
-        lambda r: any(flagged(s) for k in fields for s in sentences(r.get(k))),
+        lambda r: any(
+            flagged(s)
+            for obj, fields in observations(r)
+            for k in fields
+            for s in sentences(obj.get(k))
+        ),
         "含无法通过画面确认的力度描述，相关说法已隐藏并标记待核实。",
     )
     for r in rows:
-        for field in fields:
-            parts = sentences(r.get(field))
-            kept = [s for s in parts if not flagged(s)]
-            if len(kept) < len(parts):
-                r["confidence"] = "待核实"
-                r[field] = (
-                    "".join(kept).strip()
-                    or "画面无法确认按压力度，请复查到线前后的动作。"
-                )
+        # Basic and expanded reports can refer to the same original observations.
+        if r.get("input_check"):
+            r["input_check"] = r["input_check"].copy()
+        for obj, fields in observations(r):
+            for field in fields:
+                parts = sentences(obj.get(field))
+                kept = [
+                    s
+                    for s in parts
+                    if not flagged(s) and not unsupported_input_claim(s)
+                ]
+                if len(kept) < len(parts):
+                    r["confidence"] = "待核实"
+                    fallback = (
+                        "输入待核实"
+                        if field == "title"
+                        else (
+                            "画面无法确认按压力度，请复查到线前后的动作。"
+                            if any(flagged(s) for s in parts)
+                            else "请对照内外动作与独立出判。"
+                        )
+                    )
+                    obj[field] = "".join(kept).strip() or fallback
         if not (r.get("loss_source") or "").strip():
             r["loss"] = None
-        if (r.get("cause") or r.get("tail_check")) and r["confidence"] == "画面可见":
+        if (r.get("cause") or r.get("tail_check") or inferred(r)) and r[
+            "confidence"
+        ] == "画面可见":
             r["confidence"] = "推断"
     return notes
 
 
 def proofs(m, d, rows, folder):
-    """Four context frames plus a separate chronological strip for tail evidence."""
+    """Four context frames plus chronological strips for tail and TAP observations."""
     font = ImageFont.load_default(size=17)
     for j, r in enumerate(rows, 1):
         a, b = r["a"], r["b"]
         shift = d.get("hand_offset") or 0
-        cues = r.get("checkpoints", []) + tail_cues(r)
+        cues = r.get("checkpoints", []) + tail_cues(r) + input_cues(r)
         pre = min((t for t, _ in cues if t < a), default=a - 0.28)
         post = max((t for t, _ in cues if t > b), default=b + 0.18)
         start = max(0, -shift, pre - 0.05)
         end = min(m.duration, m.duration - shift, post + 0.07)
-        points = tail_points(r)
+        tail = tail_points(r)
+        contacts = input_points(r)
+        points = tail + contacts
         targets = [max(start, pre), a, b, min(end, post)] + [t for t, _ in points]
         picks = [None] * len(targets)
         for t, g, h, ht, side in views(m, d, start, end, 540):
@@ -231,16 +267,20 @@ def proofs(m, d, rows, folder):
             raise ValueError(f"第 {j} 组 A/B 指向同帧")
         w = 720 if dual(d) else 450
         sheet = Image.new("RGB", (w * 2, 806), "#10263b")
-        strip = Image.new("RGB", (w, 403 * len(points)), "#10263b") if points else None
+        strips = [
+            Image.new("RGB", (w, 403 * len(part)), "#10263b") if part else None
+            for part in (tail, contacts)
+        ]
         for k, (t, g, h, ht, side) in enumerate(picks):
             if k < 4:
                 canvas = sheet
                 key = ("pre", "a", "b", "post")[k]
                 x, y = (k % 2) * w, (k // 2) * 403
             else:
-                canvas = strip
+                part = int(k - 4 >= len(tail))
+                canvas = strips[part]
                 key = points[k - 4][1].removesuffix("_at")
-                x, y = 0, (k - 4) * 403
+                x, y = 0, (k - 4 - part * len(tail)) * 403
             tile = (
                 joined(g, h, side, r.get("mark_" + key), r.get("hand_mark_" + key))
                 if k < 4
@@ -258,9 +298,11 @@ def proofs(m, d, rows, folder):
             )
             dr.text((x + 9, y + 368), tag, font=font, fill="#89f5df")
         sheet.save(Path(folder) / f"{j:03}.jpg", quality=95, subsampling=0)
+        strip, contact_strip = strips
         if strip is not None:
             observed = {
-                key: pick[0] for (_, key), pick in zip(points, picks[4:], strict=True)
+                key: pick[0]
+                for (_, key), pick in zip(tail, picks[4 : 4 + len(tail)], strict=True)
             }
             if (
                 "motion_at" in observed
@@ -269,3 +311,16 @@ def proofs(m, d, rows, folder):
                 r["confidence"] = "待核实"
                 print(f"复核提示 第 {j} 组收尾动作与对照时刻落在同一原帧，先后不明。")
             strip.save(Path(folder) / f"{j:03}-tail.jpg", quality=95, subsampling=0)
+        if contact_strip is not None:
+            observed = {
+                key: ht if key in ("inner_at", "outer_at") and ht is not None else t
+                for (_, key), (t, _, _, ht, _) in zip(
+                    contacts, picks[4 + len(tail) :], strict=True
+                )
+            }
+            if input_collision(r, observed):
+                r["confidence"] = "待核实"
+                print(f"复核提示 第 {j} 组内外动作或前后出判落在同一原帧，先后不明。")
+            contact_strip.save(
+                Path(folder) / f"{j:03}-input.jpg", quality=95, subsampling=0
+            )

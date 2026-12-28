@@ -203,7 +203,7 @@ function detail(content,i){
   if(validLoss(e))add(meta,'span',loss(e),'loss');
   add(body,'h3',e.title||'待核实片段');
   if(e.judge)add(body,'p',e.judge,'judge');
-  for(const [title,val,extra] of [['谱面',e.pattern,''],['路径',e.route,''],['收尾',e.tail_note,''],['画面',e.why,''],['手元',e.hands,''],['玩家',e.player_note,''],['推断',e.cause,' guess']]){
+  for(const [title,val,extra] of [['谱面',e.pattern,''],['路径',e.route,''],['收尾',e.tail_note,''],['内外',e.input_note,''],['画面',e.why,''],['手元',e.hands,''],['玩家',e.player_note,''],['推断',e.cause,' guess']]){
     if(!val)continue;
     const p=add(body,'p',null,'observation'+extra);add(p,'b',title);add(p,'span',val);
   }

@@ -12,6 +12,7 @@ from io import BytesIO
 from pathlib import Path
 
 import av
+from contacts import input_collision, input_note, input_points
 from evidence import audit, check_views, dual, joined, nearest, proofs, views
 from frames import Movie, clock, cropped_size
 from mechanics import check_mechanics, resolve_cues
@@ -353,6 +354,19 @@ def compile_review(d, m, rows, limit):
             if j in ids:
                 basic_audit.append(warning)
             print("复核提示", warning, file=sys.stderr)
+        observed = {}
+        for t, key in input_points(r):
+            source = (
+                hand_times if hand_times and key in ("inner_at", "outer_at") else times
+            )
+            observed[key] = source[nearest(times, t)]
+        if input_collision(r, observed):
+            r["confidence"] = "待核实"
+            warning = f"第 {j} 组内外动作或前后出判落在同一原帧，先后不明。"
+            problems.append(warning)
+            if j in ids:
+                basic_audit.append(warning)
+            print("复核提示", warning, file=sys.stderr)
         row = {
             k: r.get(k)
             for k in (
@@ -377,6 +391,7 @@ def compile_review(d, m, rows, limit):
             optional_p=optional_p(r),
             route=route_note(r),
             tail_note=tail_note(r),
+            input_note=input_note(r),
             lanes=paths(r["slide"]) if r.get("slide") else [],
             check_zone=r.get("check_zone"),
             checkpoints=resolve_cues(r, times, m.fps),

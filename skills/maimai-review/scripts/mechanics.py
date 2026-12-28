@@ -4,6 +4,7 @@ import argparse
 import math
 import re
 
+from contacts import check_input, input_cues, input_warnings
 from routes import route_note
 from tail import check_tail, tail_cues, tail_warnings
 
@@ -11,6 +12,7 @@ from tail import check_tail, tail_cues, tail_warnings
 def check_mechanics(r, start, end):
     route_note(r)
     check_tail(r, start, end)
+    check_input(r, start, end)
     for k in ("pattern", "player_note"):
         if r.get(k) is not None and not isinstance(r[k], str):
             raise ValueError(f"{k} 要用文字记录")
@@ -48,7 +50,7 @@ def resolve_cues(r, times, fps):
         if i in labels:
             raise ValueError("检查点落在同一帧，请使用 index.tsv 的实际秒数")
         labels[i] = [label.strip()]
-    for t, label in tail_cues(r):
+    for t, label in tail_cues(r) + input_cues(r):
         group = labels.setdefault(frame(t), [])
         if label not in group:
             group.append(label)
@@ -62,7 +64,7 @@ def mechanics_warnings(r):
         (r.get(k) or "") for k in ("title", "why", "hands", "cause", "judge")
     )
     text = observations + " " + (r.get("how") or "")
-    issue = tail_warnings(r)
+    issue = tail_warnings(r) + input_warnings(r)
     claims = re.sub(
         r"(?:非|不是|并非|不按|不要当|不能当|排除|不能据此判断|不能判定为)(?:作|成)?(?:双押|同押|同拍|EACH)",
         "",
@@ -81,7 +83,7 @@ def mechanics_warnings(r):
             issue.append("双押与谱面先后顺序矛盾，请区分谱面时序与出字时序")
     if re.search("蹭|误触|串键|撞尾", observations) and not (
         r.get("player_note")
-        or (r.get("hands") and r.get("check_zone"))
+        or (r.get("hands") and (r.get("check_zone") or r.get("input_check")))
         or (
             r.get("hands")
             and re.search(r"[ABDE][1-8]|[1-8] 号|外键|内屏", text + " " + evidence)
