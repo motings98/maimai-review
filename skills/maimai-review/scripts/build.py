@@ -5,17 +5,16 @@ import base64
 import json
 import math
 import shutil
-import statistics
 import sys
 import tempfile
 from fractions import Fraction
 from io import BytesIO
-from itertools import pairwise
 from pathlib import Path
 
 import av
+from evidence import audit, check_views, dual, joined, nearest, proofs, views
 from frames import Movie, clock, cropped_size
-from PIL import ImageDraw
+from scoring import enrich
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 KEYS = ("great", "good", "miss")
@@ -48,6 +47,7 @@ def reconcile(data, rows):
     totals = data.get("totals", {})
     check_counts(totals)
     notes = []
+    compare = any(totals.get(k) is not None for k in KEYS)
     warnings = []
     for k, n in zip(KEYS, NAMES):
         goal = totals.get(k)
@@ -58,19 +58,42 @@ def reconcile(data, rows):
             if complete or known
             else "?"
         )
-        notes.append(n + " " + v + "/" + (str(goal) if goal is not None else "?"))
+        label = n + " " + v
+        if compare:
+            label += "/" + (str(goal) if goal is not None else "?")
+        notes.append(label)
         if goal is not None and known > goal:
             warnings.append("超出结算")
         elif goal is not None and complete and known != goal:
             warnings.append("数量未对齐")
         elif goal is None or not complete:
             warnings.append("未完全核实")
+    bp = (
+        data.get("breakdown", {}).get("BREAK", [0, 0])[1]
+        if data.get("breakdown")
+        else None
+    )
+    count = sum(r.get("break_p") or 0 for r in rows)
+    if not compare:
+        text = (
+            "片段内已定位　" + "　".join(notes) + "。"
+            if rows
+            else "尚未定位到可列出的片段。"
+        )
+        if count:
+            text += f"另计绝赞普通 P {count} 颗。"
+        return text + "缺少整局计数，仅统计已复核的片段。"
+    if bp is not None and bp != count:
+        warnings.append("绝赞普通 P 数量未对齐")
     suffix = "、".join(dict.fromkeys(warnings)) if warnings else "数量相符"
     if any(r["confidence"] != "画面可见" for r in rows):
         suffix += "，含推断或待核实项"
     if not rows:
         suffix = "未定位到可列出的片段，" + suffix
-    return "已定位 / 结算　" + "　".join(notes) + "。" + suffix + "。"
+    text = "已定位 / 结算　" + "　".join(notes) + "。" + suffix + "。"
+    if bp or count:
+        text += f" 另计绝赞普通 P {count}/{bp if bp is not None else '?'}。"
+    return text
 
 
 def validate(data, m):
@@ -78,12 +101,16 @@ def validate(data, m):
     size = cropped_size(m.size, data.get("crop"))
     require(min(size) >= 32, "检查裁切尺寸")
     require(isinstance(data.get("events"), list), "events 必须是数组")
+    require(all(isinstance(r, dict) for r in data["events"]), "每组需为对象")
+    check_counts(data.get("totals", {}))
+    check_views(data, m.size)
     rows = sorted(data["events"], key=lambda e: e["a"])
     require(
         isinstance(data.get("practice", []), list)
         and all(isinstance(s, str) for s in data.get("practice", [])),
         "practice 需为字符串数组",
     )
+    shift = data.get("hand_offset") or 0
     prev = -1
     for j, r in enumerate(rows, 1):
         tag = f"第 {j} 组"
@@ -93,10 +120,21 @@ def validate(data, m):
         require(
             r["confidence"] in ("画面可见", "推断", "待核实"), tag + " 检查 confidence"
         )
+        for name in ("hands", "cause", "loss_source", "note_type"):
+            if r.get(name) is not None:
+                line(r, name)
+        if r.get("break_p") is not None:
+            require(
+                type(r["break_p"]) is int and r["break_p"] >= 0,
+                tag + " break_p 需要非负整数",
+            )
         a, b = r["a"], r["b"]
         require(
             numeric(a) and numeric(b) and 0 <= a < b < m.duration and b - a <= 12,
             tag + " 需要两个递增的秒数，间隔最多 12 秒",
+        )
+        require(
+            0 <= a + shift < b + shift < m.duration, tag + " 手元对齐后关键帧超出片源"
         )
         require(a > prev, tag + " A 时间相同的判定请合并，避免重复统计")
         prev = a
@@ -105,7 +143,7 @@ def validate(data, m):
                 numeric(r["loss"]) and 0 <= r["loss"] <= 101,
                 tag + " 掉分应为正值、0 或 null",
             )
-        for k in ("mark_a", "mark_b"):
+        for k in ("mark_a", "mark_b", "hand_mark_a", "hand_mark_b"):
             point = r.get(k)
             if point is not None:
                 require(
@@ -133,18 +171,7 @@ def uri(payload, mime):
     return "data:" + mime + ";base64," + base64.b64encode(payload).decode("ascii")
 
 
-def jpeg(im, point=None):
-    if point:
-        im = im.copy()
-        d = ImageDraw.Draw(im)
-        x, y, r = point
-        x *= im.width
-        y *= im.height
-        r *= min(im.size)
-        for color, width in (("#12273b", 0.016), ("#64ffea", 0.009)):
-            w = max(2, round(width * min(im.size)))
-            u = r + w / 2
-            d.ellipse((x - u, y - u, x + u, y + u), outline=color, width=w)
+def jpeg(im):
     b = BytesIO()
     im.save(b, "JPEG", quality=93, subsampling=0)
     return uri(b.getvalue(), "image/jpeg")
@@ -181,6 +208,15 @@ def compile_review(d, m, rows, limit):
         k: line(d, k, k == "song")
         for k in ("song", "difficulty", "achievement", "summary")
     }
+    problems = audit(d, rows)
+    out.update(
+        dual=dual(d),
+        sync_note=check_views(d, m.size),
+        score_note=d.get("score_note", ""),
+        audit=problems,
+    )
+    for issue in problems:
+        print("复核提示", issue, file=sys.stderr)
     out.update(
         practice=d.get("practice", []), check=reconcile(d, rows), result=None, events=[]
     )
@@ -203,42 +239,65 @@ def compile_review(d, m, rows, limit):
         a, b = r["a"], r["b"]
         start = max(0, a - d.get("before", 0.7))
         end = min(m.duration, b + d.get("after", 0.7))
-        frames = []
-        area = 0
-        for pair in m.read(start, end, d.get("crop"), max_side=limit):
-            area += pair[1].width * pair[1].height
-            require(area <= 240_000_000, "窗口太大，缩短时间段或减小 --size")
-            frames.append(pair)
-        require(len(frames) >= 2, f"第 {j} 组过短，需两帧以上")
-        times, images = zip(*frames)
-        ia, ib = [
-            min(enumerate(times), key=lambda pair: abs(pair[1] - t))[0] for t in (a, b)
-        ]
+        start = max(start, -(d.get("hand_offset") or 0))
+        end = min(end, m.duration - (d.get("hand_offset") or 0))
+        times = []
+        images = []
+        hand_times = []
+        key_images = [None, None]
+        key_errors = [math.inf, math.inf]
+        for t, game, hand, ht, side in views(m, d, start, end, limit):
+            images.append(joined(game, hand, side))
+            times.append(t)
+            if ht is not None:
+                hand_times.append(round(ht, 6))
+            for i, (key, target) in enumerate((("a", a), ("b", b))):
+                if abs(t - target) < key_errors[i]:
+                    key_images[i] = (
+                        game,
+                        hand,
+                        side,
+                        r.get("mark_" + key),
+                        r.get("hand_mark_" + key),
+                    )
+                    key_errors[i] = abs(t - target)
+        ia, ib = nearest(times, a), nearest(times, b)
         require(
             ia < ib
             and max(abs(times[ia] - a), abs(times[ib] - b)) <= max(0.05, 1 / m.fps),
             f"第 {j} 组关键帧缺失或重合，请用 index.tsv 中两个不同的实际时间",
         )
-        gaps = [v - u for u, v in pairwise(times)]
-        fps = max(1, round(1 / statistics.median(gaps)))
+        # Average actual PTS deltas: 16/17 ms alternating timestamps mean 60, not 59 fps.
+        fps = max(1, round((len(times) - 1) / (times[-1] - times[0])))
         require(fps <= 240, "源时间间隔异常")
-        if abs((times[-1] - times[0]) - (len(times) - 1) / fps) > 0.06:
+        if any(abs(t - times[0] - i / fps) > 0.06 for i, t in enumerate(times)):
             print(
                 f"第 {j} 组为可变帧率，回放速度近似，时间取原片 PTS。", file=sys.stderr
             )
         row = {
             k: r.get(k)
-            for k in ("title", "judge", "why", "how", "confidence", "loss", *KEYS)
+            for k in (
+                "title",
+                "judge",
+                "why",
+                "how",
+                "confidence",
+                "loss",
+                "loss_source",
+                "hands",
+                "cause",
+                "note_type",
+                "break_p",
+                *KEYS,
+            )
         }
         row.update(
             a=ia,
             b=ib,
             times=[round(t, 6) for t in times],
             fps=fps,
-            images=[
-                jpeg(images[ia], r.get("mark_a")),
-                jpeg(images[ib], r.get("mark_b")),
-            ],
+            hand_times=hand_times,
+            images=[jpeg(joined(*item)) for item in key_images],
             clip=encode(images, fps),
         )
         out["events"].append(row)
@@ -246,7 +305,7 @@ def compile_review(d, m, rows, limit):
             f"{j:02}  {clock(times[ia])} → {clock(times[ib])}  {len(times)} frames @ {fps}",
             flush=True,
         )
-        del frames, times, images
+        del times, images, key_images
     return out
 
 
@@ -295,20 +354,50 @@ def main():
     ap.add_argument("video", type=Path)
     ap.add_argument("ledger", type=Path)
     ap.add_argument("out", type=Path, help="a new output directory")
-    ap.add_argument("--size", type=int, default=900, help="long edge, 320..1440")
+    ap.add_argument(
+        "--size",
+        type=int,
+        default=900,
+        help="maximum single-view size, 320..1440; each dual panel is two thirds of this",
+    )
     ap.add_argument(
         "--no-pdf",
         action="store_true",
         help="keep printable report.html for manual printing",
+    )
+    ap.add_argument(
+        "--proof-only",
+        action="store_true",
+        help="save A/B evidence sheets before writing a report",
     )
     args = ap.parse_args()
     require(320 <= args.size <= 1440, "--size 需在 320 至 1440 之间")
     require(not args.out.exists(), "输出目录已经存在，请换一个新目录")
     data = json.loads(args.ledger.read_text(encoding="utf-8-sig"))
     require(isinstance(data, dict), "需要 JSON 对象")
+    data.pop("score_note", None)
+    require(
+        isinstance(data.get("events"), list)
+        and all(isinstance(r, dict) for r in data["events"]),
+        "events 必须为对象数组",
+    )
+    data = enrich(data)
     m = Movie(args.video, data.get("rotation"))
     try:
+        if args.proof_only:
+            for r in data.get("events", []):
+                for k in ("title", "judge", "why", "how"):
+                    r.setdefault(k, "待核实")
+                r.setdefault("confidence", "待核实")
         rows = validate(data, m)
+        if args.proof_only:
+            require(rows, "没有待复核的事件，先填写 a、b 时间")
+            args.out.mkdir(parents=True)
+            proofs(m, data, rows, args.out)
+            print("逐组核对证据图，图中为原片时间。", args.out)
+            for issue in audit(data, rows):
+                print("复核提示", issue)
+            return
         result = compile_review(data, m, rows, args.size)
     finally:
         m.close()

@@ -6,6 +6,14 @@
 
 **需要什么环境？** 这套 [Agent Skill](https://agentskills.io/home) 用 Python 从视频取帧，再由模型看图判断。只要模型能看懂截图，就不必直接支持 MP4。完整复盘还需要 Agent 能读取原片、运行 Python、把生成的图片交给模型并保存结果。
 
+### v1.1 改了什么
+
+- **分屏回放**　同一玩家有手元和游戏直录时，PDF 并排放两路画面，网页播放和暂停都能切换双屏、手元或谱面。机位有延迟时可标明偏移和依据。
+- **逐颗核实**　把接近判定线的 A 帧和判定出现的 B 帧分开，逐颗核对能拆开的连判。报告分开写画面、手势和推断。看不清触键就保留疑点。
+- **结算核算**　常规 DX 结算表清晰时，核对达成率和绝赞普通 PERFECT。拍不到结算时保留局部判断。脚本负责取帧、计分和生成报告，判定识别仍需要模型看图。
+
+**从旧版升级**　如果旧的技能目录内有原片、分析记录或报告，先把整个目录备份到技能搜索路径以外。解压新版到原位置，开新会话。把视频放在工作区，导出到新目录。不要混用新旧脚本。
+
 ## 第一次用
 
 在电脑上建个文件夹，放入手元视频，再用 Agent 打开这个文件夹。下文称它为「工作区」，用 `play.mp4` 代表你的文件名。用远程 Agent 时，把视频放到远端可访问的工作区。
@@ -27,6 +35,7 @@ https://github.com/motings98/maimai-review/tree/main/skills/maimai-review
 
 | 客户端 | 工作区内的安装目录 | 如何开始复盘 |
 | --- | --- | --- |
+| [CodeBuddy IDE](https://www.codebuddy.cn/docs/ide/Features/Skills) / [CLI](https://www.codebuddy.cn/docs/cli/skills) | `.codebuddy/skills/maimai-review/` | 新会话发送「请用 maimai-review 复盘 play.mp4」。CLI 可用 `/skills` 检查加载情况 |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `.claude/skills/maimai-review/` | 输入 `/maimai-review 复盘 play.mp4` |
 | [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `.gemini/skills/maimai-review/` | 用 `/skills reload` 刷新，`/skills list` 确认。发送「请用 maimai-review 复盘 play.mp4」，按提示确认启用 |
 | [Cursor](https://cursor.com/docs/context/skills) | `.cursor/skills/maimai-review/` | 在 Agent 对话中输入 `/`，选中 `maimai-review`，再写「复盘 play.mp4」 |
@@ -65,12 +74,25 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 
 **其他 Agent**　如果客户端支持 [Agent Skills](https://agentskills.io/specification)，按客户端说明放入完整目录，再用自然语言要求加载 `maimai-review`。如果没有 Skill 菜单，也可以把解压后的文件夹放在视频旁边，发送「请先读 `maimai-review/SKILL.md`，按其中的工作流复盘 `play.mp4`」。
 
+## CodeBuddy 第一次使用
+
+确认工作区里的文件是 `.codebuddy/skills/maimai-review/SKILL.md`，视频可放在工作区根目录。在能调用本地工具的会话中发送下面这段。
+
+```text
+请加载 maimai-review 复盘 play.mp4。先截全景和结算，调用可用的看图工具（如 ViewImage），
+指出手元、谱面的位置，读出一个可核实的数字。分屏时保留两路，检查延迟。
+按原片逐帧核对到线和出字，拆开能分辨的连续判定，另查绝赞普通 P。
+检查四时刻证据图后生成 PDF 和离线 HTML。只收到文字摘要时请说明，手看不清不要猜。
+```
+
+如何判断看图是否正常？在原片对照 Agent 报出的数字、判定位置和手的移动。按照 [CodeBuddy CLI 的工具说明](https://www.codebuddy.cn/docs/cli/release-notes/v2.173.0)，ViewImage 可能直接传图，也可能返回图像描述，取决于模型和接入方式。以 [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/zh-cn/api/list-models/) 为例，模型支持图片输入，High 表示推理强度。仅凭模型名和档位无法确认实际传入了哪些画面。
+
 ## 可以直接复制的复盘请求
 
 **看整局**　可以把上表简短的「复盘 play.mp4」换成下面这段，保留各自的技能调用方式。
 
 ```text
-帮我复盘 play.mp4。按原片时间列出掉分点，对照结算核对粉、绿、MISS。
+帮我复盘 play.mp4。按原片时间列出掉分点，对照结算核对粉、绿、MISS 和绝赞普通 P。
 每处给出动作和判定的关键帧，说明下一把怎么改。看不清的标为待核实。
 生成带圈注的 PDF 和能逐帧回看的 HTML，最后告诉我最值得先练的地方。
 ```
@@ -85,7 +107,7 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 | 生成的文件 | 怎么看 |
 | --- | --- |
 | `report.pdf` | 首页看结算核对和练习建议，后面按时间对照两张关键帧、判定和改法。 |
-| `replay.html` | 在浏览器里按时间或掉分量排序，也能只看 MISS。点 A 看动作，点 B 看判定。方向键可以逐帧检查，最低支持 ⅛ 倍速循环播放。 |
+| `replay.html` | 在浏览器里按时间或掉分量排序，也能只看 MISS。点 A 看到线或动作，点 B 看判定。分屏可单独放大手元或谱面。方向键可以逐帧检查，最低支持 ⅛ 倍速循环播放。 |
 
 ## 第一次运行遇到问题
 
@@ -96,4 +118,4 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 
 拍摄时尽量拍到整圈按键、双手、判定线和计数，打完后多留几秒结算画面。缺少结算时只能核对拍到的部分。分享前检查 PDF 截图和 HTML 内嵌的无声片段中是否有玩家名、头像或旁人。手元无需提交到 GitHub。
 
-**验证范围**　在 Codex 环境验证过取帧、报告生成和离线回放。在独立工作区试过 Claude Code 的安装命令和 Gemini CLI 的安装、技能识别。其余用法按各客户端文档整理，尚未在每个平台做整局复盘。
+**验证范围**　在 Codex 环境验证过取帧、结算核算、PDF 生成和双视角离线回放。CodeBuddy 的用法按官方文档整理，尚未在 CodeBuddy 与 DeepSeek 组合下做整局实测。在独立工作区试过 Claude Code 的安装命令和 Gemini CLI 的安装、技能识别。其余用法按各客户端文档整理，尚未在每个平台做整局复盘。

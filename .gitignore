@@ -12,3 +12,5 @@ __pycache__/
 replay-out/
 review-out/
 output/
+reviewed.json
+proof/

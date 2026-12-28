@@ -70,6 +70,22 @@ h3 {font-size:13pt;line-height:1.36;margin:2.25mm 0 .7mm}
 .single .pair img {height:125mm}
 .single .why,.single .how {font-size:11.5pt}
 @media screen {body {background:#dae3e6}.sheet {margin:6mm auto;box-shadow:0 2px 15px #1930441a}}
+
+.method{margin-top:2.1mm;color:var(--muted);font-size:9pt;line-height:1.45}
+.observation{font-size:9.7pt;line-height:1.5;margin-top:1.9mm}
+.observation b{color:var(--accent);margin-right:1.5mm}
+.observation.guess b{color:#9c6613}
+.views .event{grid-template-columns:51.5% minmax(0,1fr);padding:4mm 0;gap:5mm}
+.views .pair{grid-template-columns:1fr;gap:2mm}
+.views .pair img{height:auto;aspect-ratio:2}
+.views .pair figcaption{margin-top:.5mm}
+.views.single .event{grid-template-columns:60% minmax(0,1fr);display:grid}
+.views.single .pair{margin:0}
+.views.single .how,.views.single .why{font-size:10pt}
+.views .pair img{max-height:56mm}
+.compact .event{padding:3mm 0;grid-template-columns:47% minmax(0,1fr);gap:4mm}
+.compact .observation,.compact .how{font-size:9.4pt;line-height:1.44;margin-top:1.4mm}
+.compact .pair{gap:1mm}
 </style>
 <body>
 <script>
@@ -145,16 +161,20 @@ if(R.check){
   const box=document.createElement('aside');box.className='note';
   add(box,'b','结算核对');add(box,'p',R.check,'copy');place(box);
 }
+for(const [label,val] of [['计分核对',R.score_note],['机位对照',R.sync_note],['需要复查',(R.audit||[]).join(' ')]]) {
+  if(!val)continue;
+  const note=block('');note.className='method';add(note,'b',label+'　');add(note,'span',val);place(note)
+}
 const ranked=events.map((e,i)=>({e,i})).filter(({e})=>validLoss(e)&&e.loss>0)
                 .sort((a,b)=>b.e.loss-a.e.loss).slice(0,3);
 if(ranked.length){
   const box=block('优先回看');
   const table=add(box,'table',null,'ranking'),th=add(add(table,'thead'),'tr');
-  for(const s of ['编号','原片时间','动作','依据','掉分（百分点）'])add(th,'th',s);
+  for(const s of ['编号','判定时间 B','动作','依据','掉分（百分点）'])add(th,'th',s);
   const tbody=add(table,'tbody');
   for(const {e,i} of ranked){
     const tr=add(tbody,'tr');
-    for(const s of [pad(i+1),time(e.times[e.a]),e.title,e.confidence||'待核实'])add(tr,'td',s);
+    for(const s of [pad(i+1),time(e.times[e.b]),e.title,e.confidence||'待核实'])add(tr,'td',s);
     const val=add(tr,'td');
     add(val,'span',null,'bar').style.width=(15*e.loss/ranked[0].e.loss)+'mm';
     add(val,'span',loss(e),'loss');
@@ -173,22 +193,41 @@ for(const [i,s] of (R.practice||[]).filter(Boolean).entries()){
 function detail(content,i){
   const e=events[i],row=add(content,'article',null,'event');
   const images=add(row,'div',null,'pair');
-  shot(images,e.images[0],'A　'+time(e.times[e.a]));
-  shot(images,e.images[1],'B　'+time(e.times[e.b]));
+  for(const [j,k] of [e.a,e.b].entries()){
+    const label=(j?'B':'A')+(R.dual?'　手元 '+ time(e.hand_times[k])+'　谱面 ':'　')+time(e.times[k])
+    shot(images,e.images[j],label)
+  }
   const body=add(row,'div'),meta=add(body,'div',null,'meta'),key=add(meta,'div',null,'key');
-  add(key,'b',pad(i+1),'id');add(key,'span',e.confidence||'待核实');
+  add(key,'b',pad(i+1),'id');add(key,'span',[e.note_type,e.confidence||'待核实'].filter(Boolean).join(' · '));
   if(validLoss(e))add(meta,'span',loss(e),'loss');
   add(body,'h3',e.title||'待核实片段');
   if(e.judge)add(body,'p',e.judge,'judge');
-  if(e.why)add(body,'p',e.why,'copy why');
+  for(const [title,val,extra] of [['画面',e.why,''],['手元',e.hands,''],['推断',e.cause,' guess']]){
+    if(!val)continue;
+    const p=add(body,'p',null,'observation'+extra);add(p,'b',title);add(p,'span',val);
+  }
   if(e.how)add(body,'p',e.how,'copy how');
+  if(e.loss_source&&validLoss(e))add(body,'p',e.loss_source,'method');
   return row;
 }
-for(let i=0;i<events.length;){
+// On a short review, keep the evidence beside the summary if it fits on one page.
+let firstDetail=0;
+if(events.length===1 && pages.length===1 && !R.result) {
+  const group=add(front,'section',null,R.dual?'block views':'block');
+  const label=add(group,'div',null,'line');
+  add(label,'h2','关键帧对照');
+  add(label,'span',R.dual?'左手元 · 右谱面':'A、B 为原片时间');
+  detail(group,0);
+  if(over(front))group.classList.add("compact");
+  if(over(front))group.remove();
+  else firstDetail=1;
+}
+for(let i=firstDetail;i<events.length;){
   const content=page('按原片时间排列');
   const line=add(content,'div',null,'line'),heading=add(line,'h2','掉分片段');
-  add(line,'span','A、B 为原片时间　/　掉分单位为百分点');
-  const limit=events.length-i===4?2:3;
+  if(R.dual)content.classList.add('views')
+  add(line,'span',R.dual?'左手元 · 右谱面　/　掉分单位为百分点':'A、B 为原片时间　/　掉分单位为百分点');
+  const limit=(R.dual||events.length-i===4)?2:3;
   let n=0;
   while(n<limit&&i+n<events.length){
     const row=detail(content,i+n);

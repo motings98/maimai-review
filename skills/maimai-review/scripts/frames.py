@@ -108,6 +108,18 @@ class Movie:
 
 
 def collect(m, a, b, opts):
+    if opts.changes is not None:
+        if not opts.crop or opts.hud or not 0 < opts.changes <= 255:
+            raise ValueError(
+                "--changes 需要固定数字裁框和 0 到 255 间的阈值，不可与 --hud 混用"
+            )
+        prev = None
+        for t, im in m.read(a, b, opts.crop, 0):
+            pixels = np.asarray(im.convert("L"), dtype=np.int16)
+            if prev is None or np.mean(np.abs(pixels - prev)) >= opts.changes:
+                yield t, im
+            prev = pixels
+        return
     if not opts.hud:
         yield from m.read(a, b, opts.crop, opts.hz, opts.width * 2)
         return
@@ -144,7 +156,7 @@ def run(args):
             and 1 <= args.rows <= 16
         ):
             raise ValueError("检查参数范围，详见 --help")
-        if not args.hud and hz == 0 and b - a > 15:
+        if args.changes is None and not args.hud and hz == 0 and b - a > 15:
             raise ValueError("原生帧率逐帧图请分成不超过 15 秒的窗口")
         out = args.out
         out.mkdir(parents=True, exist_ok=True)
@@ -219,6 +231,11 @@ def main():
         type=float,
         default=0,
         help="time bin size in seconds for a median HUD sheet. Use --hz 18 or faster",
+    )
+    p.add_argument(
+        "--changes",
+        type=float,
+        help="emit first frame and changes in the cropped HUD above a mean absolute gray difference, e.g. 3",
     )
     p.add_argument("--cols", type=int, default=4)
     p.add_argument("--rows", type=int, default=4)

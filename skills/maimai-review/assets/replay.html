@@ -32,20 +32,81 @@ section p{font-size:16px;margin:0}#how{margin-top:15px;border-left:3px solid #0e
 @media(max-width:1040px){main{grid-template-columns:1fr 1fr}aside{grid-column:1/-1}#list{max-height:350px;display:grid;grid-template-columns:1fr 1fr;gap:5px}header span{display:none}header strong{margin-left:auto}#list .item{min-height:72px}.movie{max-height:65dvh}}
 @media(max-width:685px){header{gap:10px;padding:10px 2px}header h1{font-size:25px}header b{font-size:12px}header strong{font-size:17px}main{display:flex;flex-direction:column;gap:10px}main>*{width:100%}.stage{padding:9px;border-radius:12px}.movie{max-height:50dvh}#list{display:block;max-height:325px}#info{padding:16px}#title{margin-top:6px}#info .note{margin:5px 0}.nav{margin:10px 0}#list .item{min-height:0}}
 .intro{width:min(1390px,95%);margin:0 auto 16px;overflow-wrap:anywhere}#check{color:#476677;font-size:13px;margin-top:4px}#overlay{position:absolute;inset:0;object-fit:contain;pointer-events:none;width:100%;height:100%}.item.active{background:#dbf2ec;border-color:#8fbfb5;color:#0c695c}
-#why,#how,#summary{white-space:pre-line}
+#why,#hands,#cause,#how,#summary,#loss_source,#score_note,#sync_note{white-space:pre-line}
 header,main,#list{overflow-wrap:anywhere}header{flex-wrap:wrap}header h1{max-width:95%}
-main[hidden],div[hidden]{display:none}
+[hidden]{display:none!important}
+#score_note{font-size:13px;color:#476677}
+#audit{font-size:13px;margin:8px 0 0;padding:7px 10px 7px 26px;color:#79420b;background:#fff4dc;border-radius:6px}
+#info .line{flex-wrap:wrap}
+#info h4{margin-top:14px}
+#how{margin-top:0}
+#loss_source{font-size:14px;color:#465e73}
+#balance{margin-top:6px}
+#eyebrow.uncertain{color:#92520e}
+.transport{min-width:0}
+.dual main{grid-template-columns:minmax(0,1fr) clamp(300px,26vw,371px)}
+.dual aside{grid-column:2;grid-row:1/3;position:sticky;top:12px}
+.dual #list{display:block;max-height:max(265px,calc(100dvh - 166px))}
+.dual #info{grid-column:1}
+.dual .findings{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.dual .movie{aspect-ratio:2;max-height:none;width:100%}
+.dual .movie[data-view="hands"],.dual .movie[data-view="game"]{aspect-ratio:1;width:min(100%,max(550px,79dvh))}
+/* The clip and both annotated frames share the same two equal panels. */
+.movie[data-view="hands"] :is(video,#overlay),.movie[data-view="game"] :is(video,#overlay){width:200%;max-width:none}
+.movie[data-view="game"] :is(video,#overlay){left:-100%}
+#views,.timepair,.timepair>div{display:flex;align-items:center}
+#views{gap:5px;margin-bottom:9px}
+#views button{padding:5px 13px;border:0;font-size:13px;color:#e0edf6;background:#25425b}
+#views button.active{color:#022d29;background:#85ead5}
+#views button:hover,.dual .jump button:hover{filter:brightness(1.2)}
+.timepair>div{width:50%;justify-content:center;gap:10px;color:#92ead9;font-size:14px}
+.timepair>div+div{border-left:1px solid #456077}
+.timepair{margin-bottom:7px}
+.timepair .inactive{color:#a3b8ca}
+.timepair #handClock,.timepair #clock{font:14px ui-monospace,monospace;color:white}
+.timepair .inactive span{color:#a3b8ca!important}
+.timepair #clock,#views #playstate{position:static;background:none;padding:0}
+#views #playstate{margin-left:auto;color:#c8d9e7}
+.dual .transport{display:grid;grid-template-columns:1.5fr 1fr;align-items:center;gap:12px}
+.dual .jump button{font-size:13px;color:#c8d9e7;background:#25425b;border:1px solid transparent}
+.dual .jump button.active{border-color:#85ead5;color:#85ead5}
+.dual .jump b{font:13px ui-monospace,monospace;margin-top:4px}
+#sync_note{font-size:13px;color:#c2d4e4;margin:10px 2px 0}
+.dual .guide{margin-top:6px}
+@media(max-width:890px){
+ .dual main{grid-template-columns:minmax(0,1fr)}
+ .dual aside{position:static;grid-column:auto;grid-row:auto}
+ .dual #list{display:grid;max-height:340px}
+}
+@media(max-width:685px){
+ .dual .findings,.dual #list,.dual .transport{display:block}
+ .dual .jump{margin-top:7px}
+ .dual .jump button{padding:6px 0}
+ .dual .jump b{font-size:12px}
+ #views button{font-size:12px;padding:6px 8px}
+ #views #playstate{font-size:11px}
+ .timepair>div{font-size:12px;gap:5px}
+ .timepair #handClock,.timepair #clock{font-size:12px}
+ #sync_note{font-size:12px}
+}
 @media(max-width:685px){.movie{max-width:100%}.intro{font-size:13px}#list{display:block}#song{font-size:21px}}
 </style>
 <header><h1 id="song"></h1><b id="difficulty"></b><span>舞萌手元复盘</span><strong id="score"></strong></header>
-<div class="intro"><div id="summary"></div><div id="check"></div></div>
+<div class="intro"><div id="summary"></div><div id="check"></div><div id="score_note"></div><ul id="audit" hidden></ul></div>
 <main>
 <div>
 <section class="stage">
+<div id="views" role="group" aria-label="选择回放视角" hidden>
+<button data-camera="both">双屏</button><button data-camera="hands">仅手元</button><button data-camera="game">仅谱面</button>
+</div>
+<div class="timepair" id="times" hidden><div id="handTime">手元<span id="handClock"></span></div><div id="gameTime">谱面</div></div>
 <div class="movie" id="movie"><video muted playsinline loop id="vid" aria-label="当前手元片段"></video><img id="overlay" hidden alt="圈注关键帧"><div id="clock"></div><div id="playstate"></div></div>
 <input id="scrub" type="range" min="0" step="1" value="0" aria-label="片段帧">
+<div class="transport" id="transport"><div>
 <div class="controls"><button id="back">前一帧</button><button id="play">播放</button><button id="forward">后一帧</button><button id="replay">从头放</button></div>
 <div class="speeds"><button data-v="0.125">⅛×</button><button data-v="0.25" class="active">¼×</button><button data-v="0.5">½×</button><button data-v="1">1×</button></div>
+</div></div>
+<div id="sync_note" hidden></div>
 </section>
 <div class="guide">无声循环　·　空格播放 / 暂停　·　← → 逐帧</div>
 </div>
@@ -53,10 +114,16 @@ main[hidden],div[hidden]{display:none}
 <div class="line"><div id="eyebrow"></div><b class="deduct" id="loss"></b></div>
 <h2 id="title"></h2><div id="judge"></div>
 <div id="balance"></div>
-<h4>画面里发生了什么</h4><p id="why"></p><p id="how"></p>
-<h4>定位到原片关键帧</h4>
-<div class="jump"><button id="shotA"></button><button id="shotB"></button></div>
-<div class="note">点 A、B 暂停看关键帧，时间与原片一致。</div>
+<div class="findings">
+<div><h4>画面证据</h4><p id="why"></p></div>
+<div><h4>手元观察</h4><p id="hands"></p></div>
+<div><h4>原因推断</h4><p id="cause"></p></div>
+<div><h4>练习建议</h4><p id="how"></p></div>
+</div>
+<h4>掉分依据</h4><p id="loss_source"></p>
+<div id="keyframes"><h4>定位到原片关键帧</h4>
+<div class="jump" id="jump"><button id="shotA"></button><button id="shotB"></button></div>
+<div class="note">点 A、B 暂停看关键帧，时间与原片一致。</div></div>
 <div class="nav"><button id="prev">上一处</button><button class="dark" id="next">下一处</button></div>
 <div class="note"><span id="tips"></span></div></section><aside><div class="line"><h3>掉分片段</h3><div id="count"></div></div>
 <div class="sort"><button data-mode="time" class="active">按时间</button><button data-mode="loss">按掉分</button><button data-mode="miss">只看 MISS</button></div>
@@ -67,25 +134,59 @@ main[hidden],div[hidden]{display:none}
 const R=__REVIEW_JSON__;
 const $=id=>document.getElementById(id), text=(id,val)=>{$(id).textContent=val||''};
 const video=$('vid'), overlay=$('overlay'), seekbar=$('scrub'), list=$('list');
-const events=R.events;
+const events=R.events, dual=R.dual===true;
+const practice=R.practice||[];
 let order=[], current=-1, d, pos=0, rate=.25, broken=false;
 function stamp(s){
+ if(!Number.isFinite(s))return '时间未知';
  const ms=Math.round(1000*s);
  return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 }
-function loss(e){return e.loss==null?'未量化':(e.loss?'−':'')+e.loss.toFixed(4)+'%'}
+function loss(e){return !Number.isFinite(e.loss)?'未量化':(e.loss?'−':'')+e.loss.toFixed(4)+' 个百分点'}
 function number(i){return String(i+1).padStart(2,'0')}
 function append(parent,tag,val){
  const n=document.createElement(tag);n.textContent=val;parent.append(n);return n;
 }
 document.title=R.song+' · 舞萌手元复盘';
 text('song',R.song);text('difficulty',R.difficulty);text('score',R.achievement);text('summary',R.summary);text('check',R.check);
-text('tips',R.practice.length?'练习重点　'+R.practice.join('　'):'');
+text('tips',practice.length?'练习重点　'+practice.join('　'):'');
+text('score_note',R.score_note);
+for(const note of R.audit||[])if(note?.trim())append($('audit'),'li',note);
+if(R.check?.includes('数量相符')&&events.length){
+ append($('audit'),'li','数量相符只表示计数对得上。每一处的具体落点和失误原因仍需结合画面核实。');
+}
+$('audit').hidden=!$('audit').childElementCount;
+if(dual){
+ document.body.classList.add('dual');
+ $('views').hidden=$('times').hidden=$('sync_note').hidden=false;
+ $('views').append($('playstate'));
+ $('gameTime').append($('clock'));
+ $('transport').append($('jump'));
+ $('keyframes').hidden=true;
+ text('sync_note',R.sync_note?.trim()||'两路画面的时间差尚未核实，无法判断出手早晚。');
+ const cameras=document.querySelectorAll('[data-camera]');
+ function camera(view){
+  $('movie').dataset.view=view;
+  $('handTime').classList.toggle('inactive',view==='game');
+  $('gameTime').classList.toggle('inactive',view==='hands');
+  video.setAttribute('aria-label',view==='both'?'左侧手元，右侧谱面':view==='hands'?'手元':'谱面');
+  for(const button of cameras){
+   const active=button.dataset.camera===view;
+   button.classList.toggle('active',active);
+   button.setAttribute('aria-pressed',String(active));
+  }
+ }
+ for(const button of cameras)button.onclick=()=>camera(button.dataset.camera);
+ camera('both');
+}
 function show(i){
  pos=Math.max(0,Math.min(d.times.length-1,i));seekbar.value=pos;
  text('clock',stamp(d.times[pos]));
+ if(dual)text('handClock',stamp(d.hand_times?.[pos]));
  const key=pos===d.a?0:pos===d.b?1:-1;
  overlay.hidden=!video.paused||key<0;
+ $('shotA').classList.toggle('active',!overlay.hidden&&key===0);
+ $('shotB').classList.toggle('active',!overlay.hidden&&key===1);
  if(!overlay.hidden && overlay.src!==d.images[key])overlay.src=d.images[key];
  text('playstate',broken?'无法解码 · 可看 A/B':!video.paused?'循环中':key===0?'A · 动作':key===1?'B · 证据':'暂停');
  text('play',video.paused?'播放':'暂停');
@@ -101,7 +202,7 @@ function fail(){
 }
 video.onerror=fail;
 video.onloadedmetadata=()=>{
- $('movie').style.aspectRatio=video.videoWidth+'/'+video.videoHeight;
+ if(!dual)$('movie').style.aspectRatio=video.videoWidth+'/'+video.videoHeight;
  video.playbackRate=rate;
  if(video.paused)seek(pos);
 };
@@ -121,7 +222,7 @@ $('play').onclick=video.onclick=toggle;
 $('back').onclick=()=>seek(pos-1);$('forward').onclick=()=>seek(pos+1);
 $('replay').onclick=()=>{seek(0);play()};
 seekbar.oninput=()=>seek(+seekbar.value);
-function focusMovie(){if(innerWidth<=685)$('movie').scrollIntoView({block:'start'})}
+function focusMovie(){if(innerWidth<=(dual?890:685))document.querySelector('.stage').scrollIntoView({block:'start'})}
 $('shotA').onclick=()=>{seek(d.a);focusMovie()};$('shotB').onclick=()=>{seek(d.b);focusMovie()};
 const speeds=document.querySelectorAll('[data-v]');
 for(const b of speeds)b.onclick=()=>{
@@ -133,11 +234,21 @@ function select(i){
  seekbar.disabled=$('play').disabled=$('replay').disabled=false;
  video.src=d.clip;video.defaultPlaybackRate=rate;video.playbackRate=rate;
  seekbar.max=d.times.length-1;seek(d.a);
- text('eyebrow','#'+number(i)+'　'+d.confidence);text('loss',loss(d));
+ text('eyebrow',['#'+number(i),d.note_type,d.confidence||'待核实'].filter(Boolean).join('　'));
+ $('eyebrow').classList.toggle('uncertain',d.confidence!=='画面可见');
+ text('loss',loss(d));
  for(const k of ['title','judge','why','how'])text(k,d[k]);
- text('balance',['粉','绿','MISS'].map((n,j)=>n+' '+(d[['great','good','miss'][j]]??'?')).join('　'));
+ text('hands',d.hands?.trim()||'暂无可核实的手元观察。');
+ text('cause',d.cause?.trim()||'原因尚未确认。');
+ text('loss_source',d.loss_source?.trim()||(d.loss==null?'依据不足，暂不估算本段掉分。':'未提供计算依据，数值待核实。'));
+ const counts=['粉','绿','MISS'].map((n,j)=>n+' '+(d[['great','good','miss'][j]]??'待核实'));
+ if(d.break_p!=null)counts.push('绝赞 P '+d.break_p);
+ text('balance',counts.join('　'));
  text('shotA','A · 动作');text('shotB','B · 证据');
- append($('shotA'),'b',stamp(d.times[d.a]));append($('shotB'),'b',stamp(d.times[d.b]));
+ for(const [id,index] of [['shotA',d.a],['shotB',d.b]]){
+  if(dual)append($(id),'b','手元 '+stamp(d.hand_times?.[index]));
+  append($(id),'b',(dual?'谱面 ':'')+stamp(d.times[index]));
+ }
  const n=order.indexOf(i);
  $('prev').disabled=n===0;$('next').disabled=n===order.length-1;
  Array.from(list.children).forEach((b,j)=>{
@@ -163,9 +274,9 @@ function sort(mode){
  list.replaceChildren();
  for(const i of order){
   const e=events[i],b=append(list,'button','');b.className='item';
-  const sub=append(b,'small','#'+number(i)+'　'+stamp(e.times[e.a]));
+  const sub=append(b,'small','#'+number(i)+'　'+'判定 '+stamp(e.times[e.b]));
   append(sub,'b',loss(e));append(b,'span',e.title);
-  b.onclick=()=>{select(i);if(innerWidth<=1040)$('movie').scrollIntoView({block:'start'})};
+  b.onclick=()=>{select(i);if(innerWidth<=1040)document.querySelector('.stage').scrollIntoView({block:'start'})};
  }
  list.scrollTop=0;select(order[0]);
 }
@@ -182,6 +293,6 @@ if(events.length){
  });
 }else{
  document.querySelector('main').hidden=true;
- if(R.practice.length)append(document.querySelector('.intro'),'p',R.practice.join('　'));
+ if(practice.length)append(document.querySelector('.intro'),'p',practice.join('　'));
 }
 </script></html>
