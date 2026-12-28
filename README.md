@@ -6,7 +6,28 @@
 
 **需要什么环境？** 这套 [Agent Skill](https://agentskills.io/home) 用 Python 从视频取帧，再由模型看图判断。只要模型能看懂截图，就不必直接支持 MP4。完整复盘还需要 Agent 能读取原片、运行 Python、把生成的图片交给模型并保存结果。
 
-### v1.1 改了什么
+## v1.2　结合判定机制查原因
+
+**绝赞小 P 默认收起。** 绝赞判为 PERFECT 时，基础分拿满，奖励分低于 CRITICAL PERFECT。复盘会照常核对整局达成率。平时只看粉、绿、MISS，冲高分时在回放上方勾选「显示绝赞小 P」。同一片段的编号保持不变。绝赞的 GREAT、GOOD 和 MISS 始终保留。
+
+想要两份 PDF，可以告诉 Agent「常规报告照旧，再给我一份包含绝赞小 P 的 PDF」。对应参数是 `--with-break-p-pdf`。直接要求展示小 P 时可用 `--show-break-p`。
+
+- **双押和连点**　先看出判前的引导圈、音符半径和 EACH 提示。两颗几乎同时出字，也可能是前一颗晚、后一颗早。
+- **查蹭键**　把前一条滑动与下一颗星头放到一起看，核对哪只手可能提前进了哪个区。手被挡住时保留其他可能。
+- **查跳区**　按滑轨形状生成判定段，区分同段任选、允许跳区、受保护的区段和扇形三路。结合实际消除位置和尾判复核。
+- **动手核对**　HTML 中点时间标签定位原帧。带路径的事件可点选判定段查看触区示意图。绿色表示路径中的区，橙边表示对照区。示意图不能读取机台的真实触摸记录。
+
+查看[判定机制、来源与示例](skills/maimai-review/references/mechanics.md)。在仓库根目录也能用 Python 单独查路线，无需安装视频依赖。
+
+```sh
+python skills/maimai-review/scripts/mechanics.py "1-4" A2
+python skills/maimai-review/scripts/mechanics.py "1V75"
+python skills/maimai-review/scripts/mechanics.py "1w5"
+```
+
+触区示意按判定段绘制，参考 TRG 的 *maimai slide notes touch sensor usage* 和 [MaiMuriDX](https://github.com/Minepig/MaiMuriDX)。判定研究和模拟与实际版本可能有差异，请以原片和同版本实机复查为准。
+
+### 双视角回放与结算核对
 
 - **分屏回放**　同一玩家有手元和游戏直录时，PDF 并排放两路画面，网页播放和暂停都能切换双屏、手元或谱面。机位有延迟时可标明偏移和依据。
 - **逐颗核实**　把接近判定线的 A 帧和判定出现的 B 帧分开，逐颗核对能拆开的连判。报告分开写画面、手势和推断。看不清触键就保留疑点。
@@ -81,7 +102,8 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 ```text
 请加载 maimai-review 复盘 play.mp4。先截全景和结算，调用可用的看图工具（如 ViewImage），
 指出手元、谱面的位置，读出一个可核实的数字。分屏时保留两路，检查延迟。
-按原片逐帧核对到线和出字，拆开能分辨的连续判定，另查绝赞普通 P。
+按原片逐帧核对到线和出字，拆开能分辨的连续判定，另查绝赞小 P，默认收起。
+请按判定机制查双押、蹭键和跳区，分开星头与轨道。关键动作加可点选的时间标签。
 检查四时刻证据图后生成 PDF 和离线 HTML。只收到文字摘要时请说明，手看不清不要猜。
 ```
 
@@ -92,8 +114,8 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 **看整局**　可以把上表简短的「复盘 play.mp4」换成下面这段，保留各自的技能调用方式。
 
 ```text
-帮我复盘 play.mp4。按原片时间列出掉分点，对照结算核对粉、绿、MISS 和绝赞普通 P。
-每处给出动作和判定的关键帧，说明下一把怎么改。看不清的标为待核实。
+帮我复盘 play.mp4。按原片时间列出掉分点，对照结算核对粉、绿、MISS。绝赞小 P 也核算，默认收起。
+先核对同押和连点。遇到滑动时查星头、轨道消除、蹭键和跳区，给出动作关键帧和下一把怎么改。看不清的标为待核实。
 生成带圈注的 PDF 和能逐帧回看的 HTML，最后告诉我最值得先练的地方。
 ```
 
@@ -107,7 +129,7 @@ gemini skills install https://github.com/motings98/maimai-review.git --path skil
 | 生成的文件 | 怎么看 |
 | --- | --- |
 | `report.pdf` | 首页看结算核对和练习建议，后面按时间对照两张关键帧、判定和改法。 |
-| `replay.html` | 在浏览器里按时间或掉分量排序，也能只看 MISS。点 A 看到线或动作，点 B 看判定。分屏可单独放大手元或谱面。方向键可以逐帧检查，最低支持 ⅛ 倍速循环播放。 |
+| `replay.html` | 在浏览器里按时间或掉分量排序，也能只看 MISS。点 A 看到线或动作，点 B 看判定。可选显示绝赞小 P。分屏可单独放大手元或谱面。方向键可以逐帧检查，最低支持 ⅛ 倍速循环播放。 |
 
 ## 第一次运行遇到问题
 

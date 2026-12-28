@@ -14,6 +14,8 @@ from pathlib import Path
 import av
 from evidence import audit, check_views, dual, joined, nearest, proofs, views
 from frames import Movie, clock, cropped_size
+from mechanics import check_mechanics, resolve_cues
+from routes import paths, route_note
 from scoring import enrich
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -43,7 +45,7 @@ def check_counts(d):
             require(type(d[k]) is int and d[k] >= 0, k + " 必须是非负整数或 null")
 
 
-def reconcile(data, rows):
+def reconcile(data, rows, include_break_p=True):
     totals = data.get("totals", {})
     check_counts(totals)
     notes = []
@@ -74,6 +76,8 @@ def reconcile(data, rows):
         else None
     )
     count = sum(r.get("break_p") or 0 for r in rows)
+    if not include_break_p:
+        bp, count = None, 0
     if not compare:
         text = (
             "片段内已定位　" + "　".join(notes) + "。"
@@ -81,10 +85,10 @@ def reconcile(data, rows):
             else "尚未定位到可列出的片段。"
         )
         if count:
-            text += f"另计绝赞普通 P {count} 颗。"
+            text += f"另计绝赞小 P {count} 颗。"
         return text + "缺少整局计数，仅统计已复核的片段。"
     if bp is not None and bp != count:
-        warnings.append("绝赞普通 P 数量未对齐")
+        warnings.append("绝赞小 P 数量未对齐")
     suffix = "、".join(dict.fromkeys(warnings)) if warnings else "数量相符"
     if any(r["confidence"] != "画面可见" for r in rows):
         suffix += "，含推断或待核实项"
@@ -92,8 +96,25 @@ def reconcile(data, rows):
         suffix = "未定位到可列出的片段，" + suffix
     text = "已定位 / 结算　" + "　".join(notes) + "。" + suffix + "。"
     if bp or count:
-        text += f" 另计绝赞普通 P {count}/{bp if bp is not None else '?'}。"
+        text += f" 另计绝赞小 P {count}/{bp if bp is not None else '?'}。"
     return text
+
+
+def optional_p(row):
+    """Only a standalone BREAK PERFECT may disappear. Never drop a GREAT, GOOD or MISS."""
+    return bool(row.get("break_p")) and not any(row.get(k) for k in KEYS)
+
+
+def paper_view(out, show):
+    rows = out["events"]
+    if show or not out.get("has_break_p"):
+        return {**out, "expanded": show and out.get("has_break_p", False)}
+    return {
+        **out,
+        **out["basic"],
+        "expanded": False,
+        "events": [row for row in rows if not row.get("optional_p")],
+    }
 
 
 def validate(data, m):
@@ -111,7 +132,11 @@ def validate(data, m):
         "practice 需为字符串数组",
     )
     shift = data.get("hand_offset") or 0
+    for k in ("before", "after"):
+        pad = data.get(k, 0.7)
+        require(numeric(pad) and 0.1 <= pad <= 4, k + " 应为 0.1 至 4 秒")
     prev = -1
+    seen_types = set()
     for j, r in enumerate(rows, 1):
         tag = f"第 {j} 组"
         check_counts(r)
@@ -128,6 +153,11 @@ def validate(data, m):
                 type(r["break_p"]) is int and r["break_p"] >= 0,
                 tag + " break_p 需要非负整数",
             )
+        if r.get("break_p"):
+            require(
+                r.get("note_type") in (None, "BREAK"),
+                tag + " 只有 BREAK 普通 PERFECT 计绝赞小 P",
+            )
         a, b = r["a"], r["b"]
         require(
             numeric(a) and numeric(b) and 0 <= a < b < m.duration and b - a <= 12,
@@ -136,8 +166,22 @@ def validate(data, m):
         require(
             0 <= a + shift < b + shift < m.duration, tag + " 手元对齐后关键帧超出片源"
         )
-        require(a > prev, tag + " A 时间相同的判定请合并，避免重复统计")
+        if a != prev:
+            seen_types.clear()
+        require(
+            optional_p(r) not in seen_types,
+            tag + " A 时间相同的同类判定请合并，避免重复统计",
+        )
+        seen_types.add(optional_p(r))
         prev = a
+        try:
+            check_mechanics(
+                r,
+                max(0, -shift, a - data.get("before", 0.7)),
+                min(m.duration, m.duration - shift, b + data.get("after", 0.7)),
+            )
+        except ValueError as exc:
+            raise ValueError(f"{tag} {exc}") from exc
         if r.get("loss") is not None:
             require(
                 numeric(r["loss"]) and 0 <= r["loss"] <= 101,
@@ -155,9 +199,6 @@ def validate(data, m):
                     and 0 < point[2] <= 0.5,
                     tag + " " + k + " 应为 [相对横坐标,相对纵坐标,相对短边半径]",
                 )
-    for k in ("before", "after"):
-        pad = data.get(k, 0.7)
-        require(numeric(pad) and 0.1 <= pad <= 4, k + " 应为 0.1 至 4 秒")
     if data.get("result_time") is not None:
         require(
             numeric(data["result_time"]) and 0 <= data["result_time"] < m.duration,
@@ -208,6 +249,10 @@ def compile_review(d, m, rows, limit):
         k: line(d, k, k == "song")
         for k in ("song", "difficulty", "achievement", "summary")
     }
+    # Audit the original sentences before the full audit redacts unsupported claims.
+    ids = [i for i, r in enumerate(rows, 1) if not optional_p(r)]
+    common = [rows[i - 1].copy() for i in ids]
+    basic_audit = audit(d, common, ids)
     problems = audit(d, rows)
     out.update(
         dual=dual(d),
@@ -220,6 +265,25 @@ def compile_review(d, m, rows, limit):
     out.update(
         practice=d.get("practice", []), check=reconcile(d, rows), result=None, events=[]
     )
+    bp_total = (d.get("breakdown") or {}).get("BREAK", [0, 0])[1]
+    out["has_break_p"] = bool(bp_total or any(r.get("break_p") for r in rows))
+    if out["has_break_p"]:
+        score = out["score_note"]
+        brief = (
+            "整局达成率按完整结算核对，当前只列常规掉分。" if "相符" in score else ""
+        )
+        out["basic"] = {
+            "check": reconcile(d, common, False)
+            if common or not rows
+            else "当前筛选下没有已定位的粉、绿或 MISS。",
+            "score_note": brief,
+            "audit": basic_audit,
+        }
+        out["score_note"] = (
+            "绝赞小 P 指 BREAK 拿到 PERFECT，未达 CRITICAL PERFECT。基础分拿满，奖励分有损失。"
+            + score
+        )
+        out["break_practice"] = line(d, "break_practice")
     if d.get("result_time") is not None:
         t = d["result_time"]
         item = min(
@@ -285,6 +349,8 @@ def compile_review(d, m, rows, limit):
                 "loss",
                 "loss_source",
                 "hands",
+                "pattern",
+                "player_note",
                 "cause",
                 "note_type",
                 "break_p",
@@ -292,6 +358,12 @@ def compile_review(d, m, rows, limit):
             )
         }
         row.update(
+            id=j,
+            optional_p=optional_p(r),
+            route=route_note(r),
+            lanes=paths(r["slide"]) if r.get("slide") else [],
+            check_zone=r.get("check_zone"),
+            checkpoints=resolve_cues(r, times, m.fps),
             a=ia,
             b=ib,
             times=[round(t, 6) for t in times],
@@ -370,6 +442,16 @@ def main():
         action="store_true",
         help="save A/B evidence sheets before writing a report",
     )
+    ap.add_argument(
+        "--show-break-p",
+        action="store_true",
+        help="在主报告和回放初始视图中展示绝赞小 P",
+    )
+    ap.add_argument(
+        "--with-break-p-pdf",
+        action="store_true",
+        help="另存包含绝赞小 P 的完整报告，保留默认视图",
+    )
     args = ap.parse_args()
     require(320 <= args.size <= 1440, "--size 需在 320 至 1440 之间")
     require(not args.out.exists(), "输出目录已经存在，请换一个新目录")
@@ -405,19 +487,30 @@ def main():
     fallback = False
     with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
         tmp = Path(temp)
+        result["show_break_p"] = args.show_break_p
         write_page(tmp / "replay.html", result, "replay.html")
         for r in result["events"]:
             del r["clip"]
-        paper = tmp / "report.html"
-        write_page(paper, result, "report.html")
-        if not args.no_pdf:
-            try:
-                print_pdf(paper, tmp / "report.pdf")
-                paper.unlink()
-            except (ImportError, RuntimeError, OSError) as exc:
-                (tmp / "report.pdf").unlink(missing_ok=True)
-                print("未导出 PDF，保留可打印的 report.html。", exc, file=sys.stderr)
-                fallback = True
+        versions = [("report", args.show_break_p)]
+        if args.with_break_p_pdf and result["has_break_p"] and not args.show_break_p:
+            versions.append(("report-with-break-p", True))
+        for base, show in versions:
+            paper = tmp / (base + ".html")
+            visible = paper_view(result, show)
+            if visible.get("expanded") and visible.get("break_practice"):
+                visible["practice"] = [*visible["practice"], visible["break_practice"]]
+            write_page(paper, visible, "report.html")
+            if not args.no_pdf:
+                dest = tmp / (base + ".pdf")
+                try:
+                    print_pdf(paper, dest)
+                    paper.unlink()
+                except (ImportError, RuntimeError, OSError) as exc:
+                    dest.unlink(missing_ok=True)
+                    print(
+                        "未导出 PDF，保留可打印的网页和离线回放。", exc, file=sys.stderr
+                    )
+                    fallback = True
         args.out.mkdir()
         for p in tmp.iterdir():
             shutil.move(str(p), str(args.out / p.name))

@@ -48,6 +48,37 @@ python "S/scripts/frames.py" input.mp4 detail --crop 140 390 800 1050 --start 62
 | 每个事件 | note_type、great、good、miss、break_p | 可选音符类型用结算行名。三个失误计数只记新增，明确没有填 0，未知填 null。break_p 单独记 BREAK 普通 PERFECT 数，不计入粉绿漏。 |
 | 每个事件 | loss、loss_source | 正数或零，单位百分点。可留 null。脚本能核算时自动填写，否则手填需写明同口径读数或计算依据，无依据不展示。 |
 
+### 配置、触区和可点选的关键时刻
+
+参见[判定机制](mechanics.md)。下列字段写在单个事件里。旧记录也可直接打开。只写能确认的路径，路径不明先填文字。
+
+| 字段 | 写法 |
+|---|---|
+| pattern | 描述出判前的谱面顺序、颜色和到线关系。做双押判断时注明同圈、同步或谱面证据。 |
+| slide | 需要核对的那一条滑轨，按 simai 单轨记号填写。可能是干扰来源，和掉判音符可属于两条轨道。字符大小写有区别。 |
+| check_zone | 对照某一触区，例如 A4、B4、C1、D3、E2。搭配 slide 使用。网页的橙色边框只表示对照区。 |
+| player_note | 玩家明确补充的观察。模型的推测只写在 cause。 |
+| checkpoints | 最多 6 个 [原片秒数, 标签]，按时间递增，落在当前片段回放窗口内。用实际帧时间，标签不超过 24 字。网页可逐个跳转。 |
+
+以下虚构事件把上一条轨道与受影响的星头分开记录。时间、键位请按原片替换。
+
+```json
+{
+  "a": 18.15, "b": 18.25,
+  "title": "3 到 6 下划时检查 A4",
+  "note_type": "TAP", "great": 0, "good": 1, "miss": 0,
+  "judge": "4 号星头 FAST GOOD",
+  "pattern": "3 到 6 的直线经过 B4，此时 4 号还有一颗向外移动的星头。",
+  "slide": "3-6", "check_zone": "A4",
+  "why": "星头还没到线便消失，4 号出现 FAST GOOD。随后 6 号轨道尾判 CP。",
+  "hands": "下划的手经过 B4 外侧，另一手挡住了指尖。",
+  "cause": "可能蹭到 A4，也可能是另一只手提前按到 4 号外键。",
+  "how": "仅收窄 3 到 6 的接触面，复查 4 号头判和 6 号尾判。",
+  "confidence": "推断",
+  "checkpoints": [[18.05, "上一条起手"], [18.15, "交叠"], [18.25, "星头绿"], [18.5, "轨道尾判"]]
+}
+```
+
 ## 3　计分与证据自查
 
 完整的 breakdown 含 TAP、HOLD、SLIDE、TOUCH、BREAK 五行，每行依次填 [CRITICAL PERFECT, PERFECT, GREAT, GOOD, MISS]。不要把 SLIDE 的星头漏判直接记成轨道漏判，不要把 BREAK 普通 P 记成普通 TAP。无法确认类型时省略 note_type。初次核对可先填空 events。
@@ -59,7 +90,16 @@ python "S/scripts/build.py" input.mp4 reviewed.json proof --proof-only
 
 计分按常规舞萌 DX。TAP、TOUCH、HOLD、SLIDE、BREAK 基础权重为 1、1、2、3、5，绝赞有独立奖励。使用完整精度核对四位截断值。多种绝赞档位都能解释结算时，不向某一颗分配确定分值。展示值逐颗四舍五入，整局勿将已舍入值相加。特殊规则、旧计分模式或结算读不全时省略 breakdown。脚本报矛盾先复读结算和有争议的事件，勿通过改计数强行对齐。规则参考 [SEGA 关于绝赞奖励的说明](https://maimai.sega.jp/news/2019-08-07/) 和 [分值表](https://gamerch.com/maimai/533719)。
 
-`--proof-only` 可先只填事件 a、b 和裁框。每组输出一张四格图，顺序为 PRE（A 前）、A、B、POST（B 后）。双屏时每格左手元右谱面。逐组确认首次出字、前后读数和实际落点，还不清楚就回看连续原帧。密集段相隔一帧也可能是两个不同判定，勿凭同色残影决定次数。
+`--proof-only` 可先只填事件 a、b 和裁框。每组输出一张四格图，顺序为 PRE（A 前）、A、B、POST（B 后）。双屏时每格左手元右谱面。存在 A 前、B 后的检查点时，PRE 和 POST 分别取最早和最晚的检查点。逐组确认首次出字、前后读数和实际落点，还不清楚就回看连续原帧。密集段相隔一帧也可能是两个不同判定，勿凭同色残影决定次数。
+
+### 绝赞小 P 的展示范围
+
+BREAK 的 PERFECT 可以拿满基础分，奖励低于 CRITICAL PERFECT。结算表通常只给出总颗数。能从四位达成率唯一确定同档时再给单颗估值。普通音符的 PERFECT、BREAK 的 CRITICAL PERFECT 都不应作为小 P。
+
+- 每组用 `note_type: "BREAK"`、`break_p: 1` 记录一颗绝赞小 P，`great`、`good`、`miss` 均为 0。只见结算数时写完整 breakdown，保留未定位差额。
+- 同帧有常规掉分时建议独立成组，允许一个普通组和一个纯小 P 组使用相同 A 时间。旧记录中混有粉、绿或 MISS 的组始终显示。只过滤纯小 P，绝赞的粉、绿、漏照常列出。
+- `summary` 和 `practice` 在两种视图通用。小 P 的专属练习写顶层可选字符串 `break_practice`，只在展开时展示。两种视图都用原始编号，避免跳转后引用错位。常规报告的编号可能不连续。
+- 核算、证据图和原始 JSON 仍包含全部记录。隐藏仅影响展示，实际完成率保持不变。网页已内嵌可选片段，不能靠隐藏来删除私密内容。
 
 ## 4　最终导出
 
@@ -67,7 +107,13 @@ python "S/scripts/build.py" input.mp4 reviewed.json proof --proof-only
 python "S/scripts/build.py" input.mp4 reviewed.json review-out
 ```
 
-得到 report.pdf 和 replay.html。单画面默认长边最多 900 像素，双画面默认两格各 600×600，保持宽高比。体积太大时可加 `--size 640` 或按时段拆分，注明范围。所有播放器时间标签对应片源帧，播放采用等间隔，变帧率素材速度近似。回放内嵌无声 H.264，建议用 Chrome 或 Edge 离线查看。
+得到 report.pdf 和 replay.html。默认收起绝赞小 P，网页用「显示绝赞小 P」开关切换。
+
+- 若用户要额外保留完整 PDF，加 `--with-break-p-pdf`。有小 P 时同时生成 report-with-break-p.pdf，网页仍默认收起。
+- 若明确要直接展示绝赞小 P，加 `--show-break-p`。主报告和网页首次打开时均显示，网页仍可手动收起。
+- `--no-pdf` 时对应报告输出为可打印 HTML。
+
+单画面默认长边最多 900 像素，双画面默认两格各 600×600，保持宽高比。体积太大时可加 `--size 640` 或按时段拆分，注明范围。所有播放器时间标签对应片源帧，播放采用等间隔，变帧率素材速度近似。回放内嵌无声 H.264，建议用 Chrome 或 Edge 离线查看。
 
 依赖 PyAV 的 libx264 和可用中文字体。Playwright 优先使用 Chrome、Edge 或 Chromium。浏览器不可用时，可在允许时用 `python -m playwright install chromium`，也可以加 `--no-pdf` 得到可打印报告和回放。自动打印失败退出码为 2，保留 report.html 与 replay.html。修复后换新目录重试。
 

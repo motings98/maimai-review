@@ -90,9 +90,39 @@ header,main,#list{overflow-wrap:anywhere}header{flex-wrap:wrap}header h1{max-wid
  #sync_note{font-size:12px}
 }
 @media(max-width:685px){.movie{max-width:100%}.intro{font-size:13px}#list{display:block}#song{font-size:21px}}
+#checkpoints{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+#checkpoints button{border:0;border-radius:6px;color:#f2f7fa;background:#25425b;flex:1 1 116px;font-size:13px;line-height:1.4;padding:7px 4px}
+#checkpoints small{display:block;color:#acd0df;white-space:nowrap;font-variant-numeric:tabular-nums}
+#checkpoints button:hover{background:#33536e}
+#checkpoints button.active{background:#84efd7;color:#062e32}
+#checkpoints button.active small{color:#13505a}
+#patternBox{border-top:1px solid #d7e6e4;padding-top:11px;margin-top:14px;display:flex;align-items:center;gap:15px}
+#patternBox>div{flex:1;min-width:0}
+#patternBox h4{margin:0 0 5px;color:#066f65}
+#diagram{flex:none;width:clamp(194px,22vw,240px);max-width:100%}
+#route{font-size:14px;font-weight:600;color:#0a7068;margin-top:6px}
+#playerBox{margin-top:10px;padding:8px 12px;background:#f2f6f9;border-radius:8px}
+#playerBox b{font-size:13px;color:#456178;margin-right:.7em}
+@media(max-width:480px){#patternBox{flex-wrap:wrap}#patternBox>div{flex-basis:138px}#checkpoints button{flex-basis:38%}}
+#routeSteps{margin-top:8px}
+#routeSteps button{font-size:13px;padding:4px 7px;margin:0 4px 4px 0;border-radius:6px}
+#routeSteps button.active{background:#083a4e;color:#fff;border-color:#083a4e}
+#routeSteps small,#routeSteps b{color:#526677;font-size:12px}
+#routeSteps b{margin-right:6px}
+#routeSteps .lane{display:inline}
+#routeSteps .lane:has(b){display:block}
+#routeSteps small{display:block}
+@media(max-width:600px){#patternBox{flex-direction:column}#patternBox>div{flex:auto;width:100%}}
+#breakSetting{display:inline-flex;align-items:center;gap:8px;color:#184254;cursor:pointer;font-size:14px;font-weight:650;padding:6px 12px;background:#fff;border:1px solid #cadbdf;border-radius:8px;margin-top:9px}
+#showBreakP{margin:0;width:17px;height:17px}
+#emptyReview{font-size:15px;color:#31536a;padding:14px 0}
+#list .bonus b{color:#975408}
+#list .bonus span::before{content:'绝赞小 P';font-size:11px;font-weight:650;border-radius:4px;background:#fff1cf;color:#845105;padding:2px 5px;margin-right:5px}
 </style>
 <header><h1 id="song"></h1><b id="difficulty"></b><span>舞萌手元复盘</span><strong id="score"></strong></header>
-<div class="intro"><div id="summary"></div><div id="check"></div><div id="score_note"></div><ul id="audit" hidden></ul></div>
+<div class="intro"><div id="summary"></div><div id="check"></div><div id="score_note"></div><ul id="audit" hidden></ul>
+<label id="breakSetting" hidden><input type="checkbox" id="showBreakP">显示绝赞小 P</label>
+<div id="emptyReview" role="status" hidden>勾选上方选项即可查看绝赞小 P 回放。</div></div>
 <main>
 <div>
 <section class="stage">
@@ -106,6 +136,7 @@ header,main,#list{overflow-wrap:anywhere}header{flex-wrap:wrap}header h1{max-wid
 <div class="controls"><button id="back">前一帧</button><button id="play">播放</button><button id="forward">后一帧</button><button id="replay">从头放</button></div>
 <div class="speeds"><button data-v="0.125">⅛×</button><button data-v="0.25" class="active">¼×</button><button data-v="0.5">½×</button><button data-v="1">1×</button></div>
 </div></div>
+<div id="checkpoints" hidden role="group" aria-label="按原片时刻检查判定"></div>
 <div id="sync_note" hidden></div>
 </section>
 <div class="guide">无声循环　·　空格播放 / 暂停　·　← → 逐帧</div>
@@ -114,6 +145,9 @@ header,main,#list{overflow-wrap:anywhere}header{flex-wrap:wrap}header h1{max-wid
 <div class="line"><div id="eyebrow"></div><b class="deduct" id="loss"></b></div>
 <h2 id="title"></h2><div id="judge"></div>
 <div id="balance"></div>
+<div id="patternBox" hidden><canvas id="diagram" width="440" height="440" hidden role="img" aria-label="滑轨判定段示意，橙色为对照区"></canvas>
+<div><h4>谱面与触区</h4><p id="pattern"></p><p id="route"></p><div id="routeSteps" hidden></div></div></div>
+<div id="playerBox" hidden><b>玩家补充</b><span id="player_note"></span></div>
 <div class="findings">
 <div><h4>画面证据</h4><p id="why"></p></div>
 <div><h4>手元观察</h4><p id="hands"></p></div>
@@ -149,13 +183,20 @@ function append(parent,tag,val){
 }
 document.title=R.song+' · 舞萌手元复盘';
 text('song',R.song);text('difficulty',R.difficulty);text('score',R.achievement);text('summary',R.summary);text('check',R.check);
-text('tips',practice.length?'练习重点　'+practice.join('　'):'');
-text('score_note',R.score_note);
-for(const note of R.audit||[])if(note?.trim())append($('audit'),'li',note);
-if(R.check?.includes('数量相符')&&events.length){
- append($('audit'),'li','数量相符只表示计数对得上。每一处的具体落点和失误原因仍需结合画面核实。');
+const showBreakP=$('showBreakP');
+$('breakSetting').hidden=!R.has_break_p;
+showBreakP.checked=!!R.show_break_p;
+function context(){
+ const info=showBreakP.checked?R:(R.basic||R);
+ text('check',info.check);text('score_note',info.score_note);
+ const tips=showBreakP.checked&&R.break_practice?[...practice,R.break_practice]:practice;
+ text('tips',tips.length?'练习重点　'+tips.join('　'):'');
+ $('audit').replaceChildren();
+ for(const note of info.audit||[])if(note?.trim())append($('audit'),'li',note);
+ if(info.check?.includes('数量相符')&&events.length)append($('audit'),'li','数量相符只表示计数对得上。每处的动作和原因仍需结合画面核实。');
+ $('audit').hidden=!$('audit').childElementCount;
 }
-$('audit').hidden=!$('audit').childElementCount;
+context();
 if(dual){
  document.body.classList.add('dual');
  $('views').hidden=$('times').hidden=$('sync_note').hidden=false;
@@ -179,10 +220,78 @@ if(dual){
  for(const button of cameras)button.onclick=()=>camera(button.dataset.camera);
  camera('both');
 }
+function drawRoute(row){
+ const c=$('diagram'), legend=$('routeSteps');
+ c.hidden=!row.lanes?.length;
+ legend.replaceChildren();legend.hidden=c.hidden;
+ if(c.hidden)return;
+ const g=c.getContext('2d');
+ const all=new Set(row.lanes.flatMap(l=>l.flatMap(s=>s.split('/'))));
+ const probe=row.check_zone;
+ const at=(r,a)=>[220+r*Math.sin(a),212-r*Math.cos(a)];
+ const piece=Math.PI/4, gap=piece/6;
+ const buttons=[];
+ const key=(zone,xy,active,selected)=>{
+  const inspect=zone===probe || (probe==='C'&&zone.startsWith('C'));
+  g.fillStyle=selected?'#083a4e':active?'#75d8ca':inspect?'#ffe2b2':'#e4edf1';
+  g.strokeStyle=inspect?'#e97f0b':'white';g.lineWidth=inspect?5:2.2;
+  g.fill();g.stroke();
+  g.fillStyle=selected?'#fff':active?'#074943':inspect?'#813600':'#4a6476';
+  g.fillText(zone,...xy);
+ };
+ const arc=(r1,r2,a,h)=>{
+  g.beginPath();g.arc(220,212,r2,a-h-Math.PI/2,a+h-Math.PI/2);
+  g.arc(220,212,r1,a+h-Math.PI/2,a-h-Math.PI/2,true);g.closePath();
+ };
+ const draw=(sel)=>{
+  const cur=new Set((sel||'').split('/'));
+  g.clearRect(0,0,440,440);g.font='bold 21px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  for(let j=0;j<8;j++){
+   const centre=piece*(j+.5), boundary=piece*j;
+   for(const [group,a,h,lo,hi] of [['A',centre,piece/2-gap,135,206],['D',boundary,gap,135,206],
+    ['E',boundary,piece*.25,93,135],['B',centre,piece*.25,46,134]]){
+    const z=group+(j+1);
+    if(group==='B'){
+     const p=[[45,0],[65,-.5],[93,-.5],[108,-.25],[131,-.25],[131,.25],[108,.25],[93,.5],[65,.5]];
+     g.beginPath();for(const [r,off] of p)g.lineTo(...at(r,a+off*piece));g.closePath();
+    }else if(group==='E'){
+     const p=[[93,0],[108,-.25],[132,-.25],[132,.25],[108,.25]];
+     g.beginPath();for(const [r,off] of p)g.lineTo(...at(r,a+off*piece));g.closePath();
+    }else arc(lo,hi,a,h);
+    key(z,at(group==='B'?85:group==='E'?115:171,a),all.has(z),cur.has(z));
+   }
+  }
+  for(const side of [1,2]){
+    const z='C'+side;
+    g.beginPath();g.arc(220,212,48,side===1?-Math.PI/2:Math.PI/2,side===1?Math.PI/2:Math.PI*1.5);g.closePath();
+    key(z,[side===1?241:199,212],all.has(z),cur.has(z));
+  }
+  g.fillStyle='#425972';g.font='19px sans-serif';g.fillText('触区示意 · 非实测触点',220,430);
+ };
+ function choose(btn,sel){
+  draw(sel);for(const el of buttons){el.classList.toggle('active',btn===el);el.setAttribute('aria-pressed',String(btn===el))}
+ }
+ const reset=append(legend,'button','全程');buttons.push(reset);reset.onclick=()=>choose(reset,'');
+ row.lanes.forEach((lane,k)=>{
+   const group=append(legend,'div','');group.className='lane';
+   if(row.lanes.length>1)append(group,'b','路线 '+(k+1));
+   for(const [i,seg] of lane.entries()){
+    const btn=append(group,'button',seg);
+    btn.title='第 '+(i+1)+' 段'+(seg.includes('/')?'，任选一区':'');
+    buttons.push(btn);btn.onclick=()=>choose(btn,seg);
+   }
+ });
+ append(legend,'small','点选判定段查看位置。斜杠表示任选一区。'+(probe?'橙边为对照区 '+probe+'。':''));
+ choose(reset,'');
+}
 function show(i){
  pos=Math.max(0,Math.min(d.times.length-1,i));seekbar.value=pos;
  text('clock',stamp(d.times[pos]));
  if(dual)text('handClock',stamp(d.hand_times?.[pos]));
+ for(const btn of $('checkpoints').children){
+  btn.classList.toggle('active',Number(btn.dataset.frame)===pos);
+  btn.disabled=broken;
+ }
  const key=pos===d.a?0:pos===d.b?1:-1;
  overlay.hidden=!video.paused||key<0;
  $('shotA').classList.toggle('active',!overlay.hidden&&key===0);
@@ -233,6 +342,17 @@ function select(i){
  video.pause();current=i;d=events[i];broken=false;
  seekbar.disabled=$('play').disabled=$('replay').disabled=false;
  video.src=d.clip;video.defaultPlaybackRate=rate;video.playbackRate=rate;
+ const cues=$('checkpoints');cues.replaceChildren();
+ for(const [idx,label] of d.checkpoints||[]){
+  const btn=append(cues,'button',label);
+  btn.dataset.frame=idx;append(btn,'small',stamp(d.times[idx]));
+  btn.onclick=()=>seek(idx);
+ }
+ cues.hidden=!cues.childElementCount;
+ $('patternBox').hidden=!d.pattern&&!d.route;
+ $('playerBox').hidden=!d.player_note;
+ for(const key of ['player_note','pattern','route'])text(key,d[key]);
+ drawRoute(d);
  seekbar.max=d.times.length-1;seek(d.a);
  text('eyebrow',['#'+number(i),d.note_type,d.confidence||'待核实'].filter(Boolean).join('　'));
  $('eyebrow').classList.toggle('uncertain',d.confidence!=='画面可见');
@@ -242,7 +362,7 @@ function select(i){
  text('cause',d.cause?.trim()||'原因尚未确认。');
  text('loss_source',d.loss_source?.trim()||(d.loss==null?'依据不足，暂不估算本段掉分。':'未提供计算依据，数值待核实。'));
  const counts=['粉','绿','MISS'].map((n,j)=>n+' '+(d[['great','good','miss'][j]]??'待核实'));
- if(d.break_p!=null)counts.push('绝赞 P '+d.break_p);
+ if(showBreakP.checked && d.break_p)counts.push('绝赞小 P '+d.break_p);
  text('balance',counts.join('　'));
  text('shotA','A · 动作');text('shotB','B · 证据');
  for(const [id,index] of [['shotA',d.a],['shotB',d.b]]){
@@ -266,20 +386,35 @@ function step(n){
 }
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 const sorts=document.querySelectorAll('[data-mode]');
-function sort(mode){
- order=events.map((e,i)=>i);
+let activeMode='time';
+function sort(mode,keep=false){
+ activeMode=mode;
+ order=events.map((e,i)=>i).filter(i=>showBreakP.checked||!events[i].optional_p);
  if(mode==='loss')order.sort((i,j)=>(events[j].loss??-1)-(events[i].loss??-1));
  if(mode==='miss')order=order.filter(i=>events[i].miss>0);
  for(const el of sorts)el.classList.toggle('active',el.dataset.mode===mode);
  list.replaceChildren();
+ document.querySelector('main').hidden=!order.length;
+ $('emptyReview').hidden=!!order.length;
+ if(!order.length){video.pause();current=-1;return}
  for(const i of order){
-  const e=events[i],b=append(list,'button','');b.className='item';
+  const e=events[i],b=append(list,'button','');b.className=e.optional_p?'item bonus':'item';
   const sub=append(b,'small','#'+number(i)+'　'+'判定 '+stamp(e.times[e.b]));
   append(sub,'b',loss(e));append(b,'span',e.title);
   b.onclick=()=>{select(i);if(innerWidth<=1040)document.querySelector('.stage').scrollIntoView({block:'start'})};
  }
- list.scrollTop=0;select(order[0]);
+ list.scrollTop=0;
+ const target=keep&&order.includes(current)?current:order[0];
+ if(keep&&current===target){
+  const index=order.indexOf(current);
+  const item=list.children[index];item.classList.add('active');item.setAttribute('aria-current','true');
+  list.scrollTop=Math.max(0,item.offsetTop-list.offsetTop-list.clientHeight/2);
+  text('count',(index+1)+' / '+order.length+' 组');
+  $('prev').disabled=index===0;$('next').disabled=index===order.length-1;
+  if(d.break_p&&!d.optional_p)select(current);
+ }else select(target);
 }
+showBreakP.onchange=()=>{context();sort(activeMode,true)};
 for(const el of sorts){
  el.disabled=el.dataset.mode==='miss'&&!events.some(e=>e.miss>0);
  el.onclick=()=>sort(el.dataset.mode);
@@ -287,7 +422,7 @@ for(const el of sorts){
 if(events.length){
  sort('time');
  document.addEventListener('keydown',e=>{
-  if(e.metaKey||e.altKey||e.ctrlKey)return;
+  if(!order.length||e.target===showBreakP||e.metaKey||e.altKey||e.ctrlKey)return;
   if(e.code==='Space'&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}
   if(!broken&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(pos+(e.key==='ArrowLeft'?-1:1))}
  });

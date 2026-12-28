@@ -6,6 +6,7 @@ from bisect import bisect_left
 from pathlib import Path
 
 from frames import clock, cropped_size
+from mechanics import mechanics_warnings
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
@@ -131,11 +132,16 @@ def views(m, d, start, end, limit):
         games[i] = None
 
 
-def audit(data, rows):
+def audit(data, rows, indices=None):
     notes = []
+    indexed = (
+        list(enumerate(rows, 1))
+        if indices is None
+        else list(zip(indices, rows, strict=True))
+    )
 
     def flag(matches, msg):
-        ids = [str(i) for i, r in enumerate(rows, 1) if matches(r)]
+        ids = [str(i) for i, r in indexed if matches(r)]
         if ids:
             notes.append("第 " + "、".join(ids) + " 组" + msg)
 
@@ -159,6 +165,12 @@ def audit(data, rows):
 
     if dual(data) and not any((r.get("hands") or "").strip() for r in rows) and rows:
         notes.append("未记录可复查的手元动作，仅依据谱面判定。")
+
+    for i, r in indexed:
+        problems = mechanics_warnings(r)
+        if problems:
+            r["confidence"] = "待核实"
+            notes.append(f"第 {i} 组" + "。".join(problems) + "。")
 
     # A camera cannot measure switch pressure. Flag common overclaims, not negated observations.
     pressure = re.compile(
@@ -200,9 +212,12 @@ def proofs(m, d, rows, folder):
     for j, r in enumerate(rows, 1):
         a, b = r["a"], r["b"]
         shift = d.get("hand_offset") or 0
-        start = max(0, -shift, a - 0.33)
-        end = min(m.duration, m.duration - shift, b + 0.25)
-        targets = (max(start, a - 0.28), a, b, min(end, b + 0.18))
+        cues = r.get("checkpoints", [])
+        pre = min((t for t, _ in cues if t < a), default=a - 0.28)
+        post = max((t for t, _ in cues if t > b), default=b + 0.18)
+        start = max(0, -shift, pre - 0.05)
+        end = min(m.duration, m.duration - shift, post + 0.07)
+        targets = (max(start, pre), a, b, min(end, post))
         picks = [None] * 4
         for t, g, h, ht, side in views(m, d, start, end, 540):
             for k, ts in enumerate(targets):

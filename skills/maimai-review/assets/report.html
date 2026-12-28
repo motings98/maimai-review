@@ -129,7 +129,7 @@ function page(label){
   return content;
 }
 const over=el=>el.scrollHeight>el.clientHeight+1;
-let front=page('本局概览');
+let front=page(R.expanded?'本局概览　/　含绝赞小 P':'本局概览');
 const hero=add(front,'section',null,'hero'),id=add(hero,'div',null,'identity');
 const song=add(id,'h1',name);
 if(name.length>13)song.style.fontSize=name.length>30?'21pt':'27pt';
@@ -143,6 +143,7 @@ for(const [k,title] of [['great','GREAT'],['good','GOOD'],['miss','MISS']]){
   if(events.length&&events.every(e=>Number.isInteger(e[k])&&e[k]>=0))
     metric(events.reduce((n,e)=>n+e[k],0),title);
 }
+if(R.expanded)metric(events.reduce((n,e)=>n+(e.break_p||0),0),'绝赞小 P');
 if(R.result)shot(add(hero,'div',null,'result'),R.result,'原片结算');
 function block(title){
   const box=document.createElement('section');box.className='block';
@@ -155,7 +156,7 @@ function place(box){
 }
 if(R.summary||!events.length){
   const box=block('本局观察');
-  add(box,'p',R.summary||'暂时没有能从画面定位的掉分片段。','copy');place(box);
+  add(box,'p',R.summary||'当前范围没有列出的复盘片段。','copy');place(box);
 }
 if(R.check){
   const box=document.createElement('aside');box.className='note';
@@ -174,7 +175,7 @@ if(ranked.length){
   const tbody=add(table,'tbody');
   for(const {e,i} of ranked){
     const tr=add(tbody,'tr');
-    for(const s of [pad(i+1),time(e.times[e.b]),e.title,e.confidence||'待核实'])add(tr,'td',s);
+    for(const s of [pad(e.id||i+1),time(e.times[e.b]),e.title,e.confidence||'待核实'])add(tr,'td',s);
     const val=add(tr,'td');
     add(val,'span',null,'bar').style.width=(15*e.loss/ranked[0].e.loss)+'mm';
     add(val,'span',loss(e),'loss');
@@ -198,11 +199,11 @@ function detail(content,i){
     shot(images,e.images[j],label)
   }
   const body=add(row,'div'),meta=add(body,'div',null,'meta'),key=add(meta,'div',null,'key');
-  add(key,'b',pad(i+1),'id');add(key,'span',[e.note_type,e.confidence||'待核实'].filter(Boolean).join(' · '));
+  add(key,'b',pad(e.id||i+1),'id');add(key,'span',[e.note_type,e.confidence||'待核实'].filter(Boolean).join(' · '));
   if(validLoss(e))add(meta,'span',loss(e),'loss');
   add(body,'h3',e.title||'待核实片段');
   if(e.judge)add(body,'p',e.judge,'judge');
-  for(const [title,val,extra] of [['画面',e.why,''],['手元',e.hands,''],['推断',e.cause,' guess']]){
+  for(const [title,val,extra] of [['谱面',e.pattern,''],['路径',e.route,''],['画面',e.why,''],['手元',e.hands,''],['玩家',e.player_note,''],['推断',e.cause,' guess']]){
     if(!val)continue;
     const p=add(body,'p',null,'observation'+extra);add(p,'b',title);add(p,'span',val);
   }
@@ -234,7 +235,7 @@ for(let i=firstDetail;i<events.length;){
     if(n>0&&over(content)){row.remove();break}
     n++;
   }
-  heading.textContent='掉分片段　'+pad(i+1)+(n>1?' – '+pad(i+n):'');
+  heading.textContent='掉分片段　'+events.slice(i,i+n).map((e,j)=>pad(e.id||i+j+1)).join(' · ');
   if(n<3){
     const option=n===1?'single':'double';content.classList.add(option);
     if(over(content))content.classList.remove(option);

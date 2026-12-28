@@ -111,7 +111,7 @@ class EvidenceTest(unittest.TestCase):
         text = reconcile(
             {"totals": totals, "breakdown": {"BREAK": [1, 1, 0, 0, 0]}}, [r]
         )
-        self.assertIn("绝赞普通 P 数量未对齐", text)
+        self.assertIn("绝赞小 P 数量未对齐", text)
 
     def test_overlapping_windows_not_duplicate_frames(self):
         r = {
